@@ -1,0 +1,253 @@
+name: Android APK Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build, Validasi, dan Rilis APK Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Prepare Android SDK (API 37 & Build Tools)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          elif [ -d "${SDK_DIR}/cmdline-tools" ]; then
+            SDKMANAGER="$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" \
+              || "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+              || true
+          else
+            echo "sdkmanager tidak ditemukan, mengandalkan auto-download Gradle."
+          fi
+
+      - name: Setup Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x ./gradlew
+
+      - name: Read app metadata & compute unique release tag
+        id: meta
+        run: |
+          RAW_VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | grep -oE '"[^"]+"' | tail -n 1 | tr -d '"' || true)
+          if [ -z "$RAW_VERSION_NAME" ]; then
+            RAW_VERSION_NAME="1.0"
+          fi
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          VERSION_CODE=$((BUILD_NUMBER + 1))
+          TAG="v${RAW_VERSION_NAME}-build.${BUILD_NUMBER}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          {
+            echo "version_name=${RAW_VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+            echo "build_number=${BUILD_NUMBER}"
+            echo "tag=${TAG}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "App versionName=${RAW_VERSION_NAME}, versionCode=${VERSION_CODE}, tag=${TAG}"
+
+      - name: Check signing secrets availability
+        id: signing_mode
+        env:
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
+            echo "use_release_signing=true" >> "$GITHUB_OUTPUT"
+            echo "variant=release" >> "$GITHUB_OUTPUT"
+            echo "status=Release Signed (GitHub Secrets keystore, alias: upload)" >> "$GITHUB_OUTPUT"
+            echo "Mode build: RELEASE SIGNED"
+          else
+            echo "use_release_signing=false" >> "$GITHUB_OUTPUT"
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            echo "status=Debug Signed Fallback (BELUM release-signed — secrets signing belum dikonfigurasi)" >> "$GITHUB_OUTPUT"
+            echo "Mode build: DEBUG FALLBACK (tidak ada secrets signing lengkap)"
+          fi
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Prepare signing keystore (Release Secrets or existing debug keystore)
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.signing_mode.outputs.use_release_signing }}" = "true" ]; then
+            KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
+            rm -f "$KEYSTORE_FILE"
+            printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
+            {
+              echo "KEYSTORE_PATH=${KEYSTORE_FILE}"
+              echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}"
+              echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "Release keystore berhasil disiapkan dari GitHub Secrets."
+          else
+            DEBUG_KEYSTORE="${GITHUB_WORKSPACE}/debug.keystore"
+            if [ ! -f "$DEBUG_KEYSTORE" ]; then
+              if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
+                tr -d '\n\r ' < "${GITHUB_WORKSPACE}/debug.keystore.base64" | base64 --decode > "$DEBUG_KEYSTORE"
+                echo "debug.keystore dipulihkan dari debug.keystore.base64 untuk fallback debug APK."
+              else
+                keytool -genkeypair -noprompt \
+                  -keystore "$DEBUG_KEYSTORE" \
+                  -storepass android \
+                  -keypass android \
+                  -alias androiddebugkey \
+                  -keyalg RSA \
+                  -keysize 2048 \
+                  -validity 10000 \
+                  -dname "CN=Android Debug,O=Android,C=US"
+                echo "debug.keystore standar dibuat untuk fallback debug APK."
+              fi
+            fi
+          fi
+
+      - name: Build Android APK
+        id: build
+        env:
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          mkdir -p dist
+          VERSION_NAME="${{ steps.meta.outputs.version_name }}"
+          BUILD_NUMBER="${{ steps.meta.outputs.build_number }}"
+
+          if [ "${{ steps.signing_mode.outputs.use_release_signing }}" = "true" ]; then
+            ./gradlew :app:assembleRelease --stacktrace
+            APK_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+            APK_NAME="kas-stabil-v${VERSION_NAME}-build.${BUILD_NUMBER}-release-signed.apk"
+          else
+            ./gradlew :app:assembleDebug --stacktrace
+            APK_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+            APK_NAME="kas-stabil-v${VERSION_NAME}-build.${BUILD_NUMBER}-debug.apk"
+          fi
+
+          if [ -z "$APK_SRC" ] || [ ! -s "$APK_SRC" ]; then
+            echo "ERROR: File APK tidak ditemukan atau kosong!"
+            exit 1
+          fi
+
+          cp "$APK_SRC" "dist/${APK_NAME}"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=dist/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "APK berhasil dihasilkan: dist/${APK_NAME}"
+          ls -lh "dist/${APK_NAME}"
+
+      - name: Validate APK structure and signature
+        id: verify
+        run: |
+          APK_PATH="${{ steps.build.outputs.apk_path }}"
+          test -s "$APK_PATH" || (echo "ERROR: APK kosong" && exit 1)
+
+          case "$APK_PATH" in
+            *.apk) ;;
+            *) echo "ERROR: File bukan berekstensi .apk"; exit 1 ;;
+          esac
+
+          # Pastikan arsip ZIP APK valid dan memiliki AndroidManifest.xml + classes.dex (bukan AAB)
+          unzip -l "$APK_PATH" | grep -q "AndroidManifest.xml" || (echo "ERROR: AndroidManifest.xml tidak ada di APK"; exit 1)
+          unzip -l "$APK_PATH" | grep -qE "classes[0-9]*\.dex" || (echo "ERROR: classes.dex tidak ada di APK"; exit 1)
+          if unzip -l "$APK_PATH" | grep -q "BundleConfig.pb"; then
+            echo "ERROR: File terdeteksi sebagai AAB, bukan APK!"
+            exit 1
+          fi
+
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "${SDK_DIR}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_PATH"
+            echo "verify_result=Terverifikasi valid dengan apksigner" >> "$GITHUB_OUTPUT"
+          else
+            echo "apksigner tidak ditemukan; struktur ZIP/DEX APK terverifikasi."
+            echo "verify_result=Struktur APK valid (apksigner tidak tersedia di runner)" >> "$GITHUB_OUTPUT"
+          fi
+
+          APK_SIZE=$(du -h "$APK_PATH" | cut -f1)
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
+
+      - name: Clean temporary keystore files
+        if: always()
+        run: |
+          rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"
+          rm -f "${GITHUB_WORKSPACE}/debug.keystore"
+
+      - name: Upload APK to GitHub Actions Artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build.outputs.apk_name }}
+          path: ${{ steps.build.outputs.apk_path }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: "Kas Stabil ${{ steps.meta.outputs.tag }}"
+          draft: false
+          prerelease: ${{ steps.signing_mode.outputs.use_release_signing == 'false' }}
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          body: |
+            ## Kas Stabil `${{ steps.meta.outputs.tag }}`
+
+            | Informasi | Detail |
+            | --- | --- |
+            | **Nama Aplikasi** | Kas Stabil |
+            | **Versi (`versionName`)** | `${{ steps.meta.outputs.version_name }}` |
+            | **Version Code** | `${{ steps.meta.outputs.version_code }}` |
+            | **Nomor Build** | `#${{ steps.meta.outputs.build_number }}` |
+            | **Build Variant** | `${{ steps.signing_mode.outputs.variant }}` |
+            | **Commit SHA** | `${{ github.sha }}` (`${{ steps.meta.outputs.short_sha }}`) |
+            | **Status Signing** | ${{ steps.signing_mode.outputs.status }} |
+            | **Validasi APK** | ${{ steps.verify.outputs.verify_result }} |
+            | **Ukuran File** | `${{ steps.verify.outputs.apk_size }}` |
+            | **File APK** | `${{ steps.build.outputs.apk_name }}` |
+
+            ### Unduh & Instalasi
+            1. Unduh file **`${{ steps.build.outputs.apk_name }}`** dari daftar **Assets** di bawah (atau [tautan langsung](https://github.com/${{ github.repository }}/releases/download/${{ steps.meta.outputs.tag }}/${{ steps.build.outputs.apk_name }})).
+            2. Buka file `.apk` di perangkat Android Anda.
+            3. Jika diminta, izinkan **"Instal aplikasi tidak dikenal"** untuk browser / pengelola file.
+            4. Ketuk **Instal** lalu buka **Kas Stabil**.
+
+            > **Catatan Signing**: Jika status masih *Debug Signed Fallback*, tambahkan GitHub Secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) agar build berikutnya otomatis menghasilkan **APK release-signed**. Panduan lengkap ada di `docs/GITHUB_RELEASE.md`.
+          files: |
+            ${{ steps.build.outputs.apk_path }}
