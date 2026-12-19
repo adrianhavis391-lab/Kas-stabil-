@@ -1,0 +1,6 @@
+{
+  "name": "Kas Stabil",
+  "description": "Buku kas harian ringan tanpa iklan untuk pekerja berpenghasilan tidak menentu dengan indikator Jatah Aman Hari Ini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

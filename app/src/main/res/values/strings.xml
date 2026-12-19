@@ -1,0 +1,194 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Kas Stabil</string>
+
+    <!-- Navigasi -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_history">Riwayat</string>
+    <string name="nav_summary">Ringkasan</string>
+    <string name="nav_fixed">Pos Tetap</string>
+    <string name="nav_settings">Setelan</string>
+    <string name="action_record">Catat</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_edit">Ubah</string>
+    <string name="action_add">Tambah</string>
+    <string name="action_close">Tutup</string>
+    <string name="action_undo">Urungkan</string>
+    <string name="action_clear">Hapus teks</string>
+    <string name="action_ok">Mengerti</string>
+
+    <!-- Beranda -->
+    <string name="home_safe_budget_label">Jatah aman hari ini</string>
+    <string name="home_safe_budget_subtitle">Sisa aman dibelanjakan setelah pos tetap &amp; buffer</string>
+    <string name="home_limited_data_badge">Data masih sedikit — perkiraan awal</string>
+    <string name="home_limited_data_detail">Catat minimal 7 hari agar perkiraan lebih stabil (%1$d/7 hari).</string>
+    <string name="home_capped_by_balance_note">Dibatasi agar tidak melebihi saldo saat ini</string>
+    <string name="home_balance_label">Saldo saat ini</string>
+    <string name="home_runway_label">Bertahan tanpa income</string>
+    <string name="home_runway_value">%1$s hari</string>
+    <string name="home_runway_empty">-</string>
+    <string name="home_today_summary_title">Ringkasan hari ini</string>
+    <string name="home_income_label">Pemasukan</string>
+    <string name="home_expense_label">Pengeluaran</string>
+    <string name="home_daily_formula_title">Rincian hitungan harian</string>
+    <string name="home_est_income_label">Rata-rata income (30 hr)</string>
+    <string name="home_daily_fixed_label">Iuran pos tetap</string>
+    <string name="home_daily_buffer_label">Setoran buffer (%1$d%%)</string>
+    <string name="home_buffer_card_title">Dana buffer darurat</string>
+    <string name="home_buffer_progress_label" tools:ignore="PluralsCandidate">Target %1$d hari bertahan</string>
+    <string name="home_buffer_manage">Atur</string>
+    <string name="home_guide_title">Mulai buku kas Anda</string>
+    <string name="home_guide_subtitle">Tiga langkah singkat supaya jatah aman hari ini akurat:</string>
+    <string name="home_guide_step_balance">Isi saldo awal (uang pegangan saat ini)</string>
+    <string name="home_guide_step_fixed">Tambahkan pos tetap bulanan (sewa, listrik, dll)</string>
+    <string name="home_guide_step_tx">Ketuk Catat untuk transaksi pertama Anda</string>
+    <string name="home_recent_title">Catatan terbaru</string>
+    <string name="home_see_all">Lihat semua</string>
+
+    <!-- Catat Transaksi Bottom Sheet -->
+    <string name="sheet_title_add">Catat Transaksi</string>
+    <string name="sheet_title_edit">Ubah Transaksi</string>
+    <string name="type_income">Pemasukan</string>
+    <string name="type_expense">Pengeluaran</string>
+    <string name="field_amount">Nominal</string>
+    <string name="field_category">Kategori</string>
+    <string name="field_note">Catatan (opsional)</string>
+    <string name="field_note_hint">Misal: Nasi goreng, tarikan pagi</string>
+    <string name="field_date">Tanggal</string>
+    <string name="date_today">Hari ini</string>
+    <string name="date_yesterday">Kemarin</string>
+    <string name="error_amount_zero">Masukkan nominal lebih dari Rp0</string>
+    <string name="msg_transaction_saved">Transaksi tersimpan</string>
+    <string name="msg_transaction_updated">Transaksi diperbarui</string>
+    <string name="msg_transaction_deleted">Transaksi dihapus</string>
+    <string name="msg_transaction_restored">Transaksi dikembalikan</string>
+    <string name="keypad_backspace">Hapus digit</string>
+    <string name="keypad_triple_zero">000</string>
+
+    <!-- Riwayat -->
+    <string name="history_title">Riwayat</string>
+    <string name="history_search_hint">Cari catatan atau kategori…</string>
+    <string name="period_daily">Harian</string>
+    <string name="period_weekly">Mingguan</string>
+    <string name="period_monthly">Bulanan</string>
+    <string name="view_mode_list">Daftar</string>
+    <string name="view_mode_card">Kartu</string>
+    <string name="history_col_category">Kategori / Catatan</string>
+    <string name="history_col_amount">Nominal</string>
+    <string name="history_day_in">Masuk</string>
+    <string name="history_day_out">Keluar</string>
+    <string name="history_day_net">Selisih</string>
+    <string name="history_empty_title">Belum ada catatan</string>
+    <string name="history_empty_subtitle">Tekan tombol Catat di bawah untuk menambahkan transaksi pada periode ini.</string>
+    <string name="history_search_empty_title">Tidak ditemukan</string>
+    <string name="history_search_empty_subtitle">Coba kata kunci lain atau ubah filter periode.</string>
+    <string name="history_prev_period">Periode sebelumnya</string>
+    <string name="history_next_period">Periode berikutnya</string>
+    <string name="history_uncategorized">Umum</string>
+
+    <!-- Ringkasan -->
+    <string name="summary_title">Ringkasan</string>
+    <string name="summary_net_label">Selisih bersih</string>
+    <string name="summary_avg_7d">Rata-rata 7 hari</string>
+    <string name="summary_avg_30d">Rata-rata 30 hari</string>
+    <string name="summary_trend_title">Tren pemasukan &amp; pengeluaran</string>
+    <string name="summary_trend_subtitle_daily">Pergerakan 7 hari terakhir</string>
+    <string name="summary_trend_subtitle_weekly">Pergerakan 7 hari periode ini</string>
+    <string name="summary_trend_subtitle_monthly">Pergerakan harian bulan ini</string>
+    <string name="summary_peak_day">Hari ramai</string>
+    <string name="summary_quiet_day">Hari sepi</string>
+    <string name="summary_no_income_days">Tanpa pemasukan</string>
+    <string name="summary_chart_empty">Catat transaksi untuk melihat grafik tren harian.</string>
+    <string name="summary_chart_mode_bar">Batang</string>
+    <string name="summary_chart_mode_line">Garis</string>
+    <string name="summary_category_breakdown">Pengeluaran per kategori</string>
+    <string name="summary_category_empty">Belum ada pengeluaran pada periode ini.</string>
+    <string name="summary_period_balance">Saldo akhir</string>
+    <string name="summary_days_count" tools:ignore="PluralsCandidate">%1$d hari</string>
+
+    <!-- Pos Tetap & Buffer -->
+    <string name="fixed_title">Pos Tetap &amp; Buffer</string>
+    <string name="fixed_daily_share_label" tools:ignore="PluralsCandidate">Total iuran harian (%1$d hari bulan ini)</string>
+    <string name="fixed_monthly_total_label">Total per bulan: %1$s</string>
+    <string name="fixed_list_title">Daftar pos tetap bulanan</string>
+    <string name="fixed_add_button">Tambah pos</string>
+    <string name="fixed_empty_title">Belum ada pos tetap</string>
+    <string name="fixed_empty_subtitle">Catat kewajiban bulanan seperti sewa, listrik, internet, atau cicilan agar otomatis disisihkan tiap hari.</string>
+    <string name="fixed_dialog_add_title">Tambah Pos Tetap</string>
+    <string name="fixed_dialog_edit_title">Ubah Pos Tetap</string>
+    <string name="fixed_field_name">Nama pos</string>
+    <string name="fixed_field_name_hint">Misal: Sewa kos, Listrik, Cicilan</string>
+    <string name="fixed_field_monthly">Nominal per bulan</string>
+    <string name="fixed_per_day_format">%1$s / hari</string>
+    <string name="fixed_error_name">Nama pos tidak boleh kosong</string>
+    <string name="fixed_error_amount">Masukkan nominal lebih dari Rp0</string>
+    <string name="buffer_section_title">Target buffer darurat</string>
+    <string name="buffer_target_days_label" tools:ignore="PluralsCandidate">Target bertahan: %1$d hari</string>
+    <string name="buffer_current_vs_target">Saldo %1$s dari target %2$s</string>
+    <string name="buffer_status_reached">Target buffer tercapai</string>
+    <string name="buffer_status_need_more">Kurang %1$s lagi untuk mencapai target</string>
+    <string name="buffer_status_no_burn">Tambahkan pos tetap atau catatan pengeluaran untuk menghitung kebutuhan buffer</string>
+    <string name="buffer_percent_label">Setoran buffer dari rata-rata income: %1$d%%</string>
+
+    <!-- Pengaturan -->
+    <string name="settings_title">Setelan</string>
+    <string name="settings_section_ledger">Buku Kas &amp; Saldo</string>
+    <string name="settings_initial_balance_title">Saldo awal</string>
+    <string name="settings_initial_balance_desc">Uang pegangan sebelum mulai mencatat</string>
+    <string name="settings_buffer_percent_title">Persentase setoran buffer</string>
+    <string name="settings_buffer_percent_desc">%1$d%% dari rata-rata income 30 hari</string>
+    <string name="settings_buffer_days_title">Target hari buffer</string>
+    <string name="settings_section_appearance">Tampilan &amp; Preferensi</string>
+    <string name="settings_theme_title">Tema</string>
+    <string name="theme_system">Ikuti sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="settings_language_title">Bahasa</string>
+    <string name="settings_language_id">Bahasa Indonesia</string>
+    <string name="settings_language_future">Siap ditambah EN / JA / AR</string>
+    <string name="settings_history_view_title">Tampilan riwayat default</string>
+    <string name="settings_categories_title">Kelola kategori</string>
+    <string name="settings_categories_desc" tools:ignore="PluralsCandidate">%1$d pemasukan · %2$d pengeluaran</string>
+    <string name="category_field_name">Nama kategori</string>
+    <string name="category_delete_hint">Hapus kategori %1$s</string>
+    <string name="settings_section_backup">Cadangan &amp; Pemulihan Data</string>
+    <string name="backup_export_title">Ekspor JSON</string>
+    <string name="backup_export_desc">Simpan cadangan ke file %1$s</string>
+    <string name="backup_share_title">Bagikan cadangan (Drive / lain)</string>
+    <string name="backup_share_desc">Kirim file JSON ke Google Drive atau penyimpanan lain</string>
+    <string name="backup_import_title">Impor JSON</string>
+    <string name="backup_import_desc">Pulihkan data dari file cadangan sebelumnya</string>
+    <string name="backup_reminder_title">Pengingat cadangan mingguan</string>
+    <string name="backup_reminder_desc">Notifikasi lokal setiap 7 hari</string>
+    <string name="backup_export_success">Cadangan tersimpan ke file</string>
+    <string name="backup_export_error">Gagal menyimpan cadangan: %1$s</string>
+    <string name="backup_import_error_title">File cadangan ditolak</string>
+    <string name="backup_import_preview_title">Pratinjau Impor Data</string>
+    <string name="backup_import_preview_tx">Jumlah transaksi: %1$d</string>
+    <string name="backup_import_preview_range">Rentang tanggal: %1$s</string>
+    <string name="backup_import_preview_range_empty">Tidak ada transaksi</string>
+    <string name="backup_import_preview_cats">Kategori: %1$d · Pos tetap: %2$d</string>
+    <string name="backup_import_preview_exported">Diekspor pada: %1$s</string>
+    <string name="backup_import_preview_balance">Saldo awal: %1$s</string>
+    <string name="backup_import_merge">Gabung</string>
+    <string name="backup_import_replace">Timpa semua</string>
+    <string name="backup_import_merge_desc">Tambahkan data baru saja, lewati ID yang sudah ada</string>
+    <string name="backup_import_replace_desc">Hapus seluruh data sekarang lalu ganti dengan file ini</string>
+    <string name="backup_import_merge_success" tools:ignore="PluralsCandidate">Data digabung: %1$d transaksi baru ditambahkan (%2$d dilewati)</string>
+    <string name="backup_import_replace_success" tools:ignore="PluralsCandidate">Data dipulihkan: %1$d transaksi dimuat</string>
+    <string name="backup_notification_channel_name">Pengingat Cadangan</string>
+    <string name="backup_notification_channel_desc">Pengingat mingguan untuk mencadangkan data Kas Stabil ke file JSON</string>
+    <string name="backup_notification_title">Waktunya cadangkan Kas Stabil</string>
+    <string name="backup_notification_body">Ekspor file JSON agar riwayat buku kas Anda aman jika ganti atau pasang ulang ponsel.</string>
+    <string name="backup_permission_denied">Izin notifikasi ditolak. Aktifkan di setelan perangkat untuk pengingat mingguan.</string>
+    <string name="settings_initial_balance_dialog_title">Atur Saldo Awal</string>
+    <string name="settings_initial_balance_dialog_hint">Masukkan jumlah uang pegangan saat ini sebelum catatan dimulai.</string>
+    <string name="settings_buffer_dialog_title">Atur Buffer</string>
+    <string name="settings_about_title">Tentang Kas Stabil</string>
+    <string name="settings_about_desc">Versi 1.0 · Penyimpanan lokal · Tanpa iklan</string>
+    <string name="settings_data_note">Seluruh data disimpan hanya di perangkat Anda. Gunakan Ekspor JSON secara berkala sebagai cadangan.</string>
+    <string name="loading_text">Memuat buku kas…</string>
+    <string name="icon_desc_income">Pemasukan</string>
+    <string name="icon_desc_expense">Pengeluaran</string>
+</resources>
