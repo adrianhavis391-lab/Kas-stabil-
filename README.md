@@ -28,3 +28,6 @@ Setiap push ke branch **`main`** otomatis menjalankan pengujian, membangun APK A
 # Build debug APK
 ./gradlew :app:assembleDebug
 ```
+kontributor: 
+- https://github.com/adrnhvis
+- https://github.com/adrianhavis391-lab
