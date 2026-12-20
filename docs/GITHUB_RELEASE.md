@@ -26,7 +26,7 @@ Tahapan yang dijalankan secara otomatis:
 5. Memvalidasi APK hasil build (ukuran > 0, ekstensi `.apk`, keberadaan `AndroidManifest.xml` & `classes.dex`, bukan file AAB, `apksigner verify --print-certs`, serta menghitung checksum **SHA-256**).
 6. Menghapus file keystore sementara (`if: always()`).
 7. Mengunggah APK ke **GitHub Actions Artifacts** (masa simpan 30 hari sebagai cadangan).
-8. Membuat **GitHub Release** dan melampirkan file **`.apk`** langsung sebagai release asset dengan blok unduhan langsung `.apk` dan checksum SHA-256 di bagian paling bawah catatan rilis.
+8. Membuat **GitHub Release** dan melampirkan file **`.apk`** langsung sebagai file di bagian **Assets** (untuk unduhan langsung tanpa tautan pengalihan) beserta checksum SHA-256 di tabel informasi rilis.
 
 ---
 

@@ -253,24 +253,14 @@ jobs:
             | **Status Signing** | ${{ steps.signing_mode.outputs.status }} |
             | **Validasi APK** | ${{ steps.verify.outputs.verify_result }} |
             | **Ukuran File** | `${{ steps.verify.outputs.apk_size }}` |
+            | **SHA-256** | `${{ steps.verify.outputs.apk_sha256 }}` |
             | **File APK** | `${{ steps.build.outputs.apk_name }}` |
 
             ### Cara Instalasi
-            1. Unduh file **`.apk`** dari blok unduhan di bagian paling bawah catatan ini (atau dari daftar **Assets**).
+            1. Gulir ke bagian **Assets** tepat di bawah ini, lalu ketuk file **`${{ steps.build.outputs.apk_name }}`** untuk mengunduh langsung.
             2. Buka file `.apk` di perangkat Android Anda.
             3. Jika diminta, izinkan **"Instal aplikasi tidak dikenal"** untuk browser / pengelola file.
             4. Ketuk **Instal** lalu buka **Kas Stabil**.
 
             > **Catatan Signing**: Jika status masih *Debug Signed Fallback*, tambahkan GitHub Secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) agar build berikutnya otomatis menghasilkan **APK release-signed**. Panduan lengkap ada di `docs/GITHUB_RELEASE.md`.
-
-            ---
-
-            ### Unduh File `.apk`
-
-            - **Tautan Unduh Langsung**: **[Unduh `${{ steps.build.outputs.apk_name }}`](https://github.com/${{ github.repository }}/releases/download/${{ steps.meta.outputs.tag }}/${{ steps.build.outputs.apk_name }})**
-            - **Ukuran File**: `${{ steps.verify.outputs.apk_size }}`
-            - **SHA-256**: `${{ steps.verify.outputs.apk_sha256 }}`
-
-            File **`.apk`** juga terlampir langsung di panel **Assets** tepat di bawah ini.
-          files: |
-            ${{ steps.build.outputs.apk_path }}
+          files: ${{ steps.build.outputs.apk_path }}
