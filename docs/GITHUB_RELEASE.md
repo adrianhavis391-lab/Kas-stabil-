@@ -23,10 +23,10 @@ Tahapan yang dijalankan secara otomatis:
 4. Mengecek ketersediaan GitHub Secrets untuk signing rilis:
    - **Jika Secrets lengkap** (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) → build **`:app:assembleRelease`** dengan signing rilis asli → file `kas-stabil-v<version>-build.<n>-release-signed.apk`.
    - **Jika Secrets belum dikonfigurasi** → **fallback aman** ke **`:app:assembleDebug`** memakai `debug.keystore` (dipulihkan dari `debug.keystore.base64` atau debug keystore standar Android, **tanpa membuat kredensial rilis palsu**) → file `kas-stabil-v<version>-build.<n>-debug.apk`.
-5. Memvalidasi APK hasil build (ukuran > 0, ekstensi `.apk`, keberadaan `AndroidManifest.xml` & `classes.dex`, bukan file AAB, serta `apksigner verify --print-certs`).
+5. Memvalidasi APK hasil build (ukuran > 0, ekstensi `.apk`, keberadaan `AndroidManifest.xml` & `classes.dex`, bukan file AAB, `apksigner verify --print-certs`, serta menghitung checksum **SHA-256**).
 6. Menghapus file keystore sementara (`if: always()`).
 7. Mengunggah APK ke **GitHub Actions Artifacts** (masa simpan 30 hari sebagai cadangan).
-8. Membuat **GitHub Release** dan melampirkan file **`.apk`** langsung sebagai release asset lengkap dengan release notes otomatis.
+8. Membuat **GitHub Release** dan melampirkan file **`.apk`** langsung sebagai release asset dengan blok unduhan langsung `.apk` dan checksum SHA-256 di bagian paling bawah catatan rilis.
 
 ---
 

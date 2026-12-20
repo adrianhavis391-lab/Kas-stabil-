@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +65,7 @@ import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
 import com.example.ui.theme.MoneyHeroStyle
 import com.example.ui.theme.MoneyMediumStyle
+import com.example.ui.util.rememberReduceMotion
 import com.example.ui.util.rememberReduceMotion
 
 @Composable

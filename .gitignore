@@ -20,3 +20,5 @@ my-upload-key.jks
 *.jks
 *.keystore
 .android-preview/
+*.apk
+*.aab
