@@ -63,7 +63,7 @@ jobs:
         run: |
           RAW_VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | grep -oE '"[^"]+"' | tail -n 1 | tr -d '"' || true)
           if [ -z "$RAW_VERSION_NAME" ]; then
-            RAW_VERSION_NAME="1.0"
+            RAW_VERSION_NAME="1.1"
           fi
           BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
           VERSION_CODE=$((BUILD_NUMBER + 1))
@@ -112,6 +112,10 @@ jobs:
             KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
             rm -f "$KEYSTORE_FILE"
             printf '%s' "$SECRET_KEYSTORE_B64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_FILE"
+            if [ ! -s "$KEYSTORE_FILE" ]; then
+              echo "ERROR: File keystore hasil dekode KEYSTORE_BASE64 kosong atau rusak!"
+              exit 1
+            fi
             {
               echo "KEYSTORE_PATH=${KEYSTORE_FILE}"
               echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}"
@@ -151,11 +155,17 @@ jobs:
 
           if [ "${{ steps.signing_mode.outputs.use_release_signing }}" = "true" ]; then
             ./gradlew :app:assembleRelease --stacktrace
-            APK_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+            APK_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -name "*-release.apk" | head -n 1)
+            if [ -z "$APK_SRC" ]; then
+              APK_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -name "*.apk" | head -n 1)
+            fi
             APK_NAME="kas-stabil-v${VERSION_NAME}-build.${BUILD_NUMBER}-release-signed.apk"
           else
             ./gradlew :app:assembleDebug --stacktrace
-            APK_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+            APK_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*-debug.apk" | head -n 1)
+            if [ -z "$APK_SRC" ]; then
+              APK_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -name "*.apk" | head -n 1)
+            fi
             APK_NAME="kas-stabil-v${VERSION_NAME}-build.${BUILD_NUMBER}-debug.apk"
           fi
 

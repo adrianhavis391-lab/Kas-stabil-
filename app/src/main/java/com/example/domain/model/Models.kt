@@ -1,5 +1,12 @@
 package com.example.domain.model
 
+object DefaultCategoryIds {
+    const val INCOME_DEBT = "cat-inc-hutang"
+    const val EXPENSE_RECEIVABLE = "cat-exp-piutang"
+    const val EXPENSE_PAY_DEBT = "cat-exp-bayar-hutang"
+    const val INCOME_RECEIVE_RECEIVABLE = "cat-inc-terima-piutang"
+}
+
 enum class TransactionType(val wireValue: String) {
     INCOME("income"),
     EXPENSE("expense");
@@ -8,6 +15,40 @@ enum class TransactionType(val wireValue: String) {
         fun fromWire(value: String?): TransactionType? =
             entries.firstOrNull { it.wireValue.equals(value, ignoreCase = true) }
     }
+}
+
+enum class DebtKind(val wireValue: String) {
+    DEBT("debt"),
+    RECEIVABLE("receivable");
+
+    companion object {
+        fun fromWire(value: String?): DebtKind? =
+            entries.firstOrNull { it.wireValue.equals(value, ignoreCase = true) }
+    }
+}
+
+enum class DebtStatus(val wireValue: String) {
+    OPEN("open"),
+    PAID("paid"),
+    BAD("bad");
+
+    companion object {
+        fun fromWire(value: String?): DebtStatus? =
+            entries.firstOrNull { it.wireValue.equals(value, ignoreCase = true) }
+    }
+}
+
+enum class DebtDisplayStatus {
+    OPEN,
+    OVERDUE,
+    PAID,
+    BAD
+}
+
+enum class DebtFilter {
+    ALL,
+    OPEN,
+    PAID
 }
 
 enum class ThemeMode(val wireValue: String) {
@@ -56,8 +97,39 @@ data class Transaction(
     val amount: Long, // Always positive integer
     val categoryId: String?,
     val note: String,
-    val createdAt: String // ISO-8601 UTC
+    val createdAt: String, // ISO-8601 UTC
+    val debtId: String? = null
 )
+
+data class DebtPayment(
+    val id: String,
+    val debtId: String,
+    val date: String, // YYYY-MM-DD
+    val amount: Long, // Always positive integer
+    val note: String,
+    val transactionId: String? = null
+)
+
+data class DebtRecord(
+    val id: String,
+    val kind: DebtKind,
+    val person: String,
+    val totalAmount: Long, // Always positive integer
+    val createdAt: String, // YYYY-MM-DD
+    val dueDate: String? = null, // YYYY-MM-DD optional
+    val note: String = "",
+    val status: DebtStatus = DebtStatus.OPEN,
+    val payments: List<DebtPayment> = emptyList()
+) {
+    val paidAmount: Long
+        get() = payments.sumOf { it.amount }
+
+    val remainingAmount: Long
+        get() = (totalAmount - paidAmount).coerceAtLeast(0L)
+
+    val progressFraction: Float
+        get() = if (totalAmount <= 0L) 0f else (paidAmount.toFloat() / totalAmount.toFloat()).coerceIn(0f, 1f)
+}
 
 data class AppSettings(
     val language: String = "id",
@@ -66,7 +138,8 @@ data class AppSettings(
     val bufferPercent: Int = 10,
     val bufferTargetDays: Int = 14,
     val initialBalance: Long = 0L,
-    val backupReminderEnabled: Boolean = true
+    val backupReminderEnabled: Boolean = true,
+    val dueReminderEnabled: Boolean = true
 )
 
 data class BudgetSnapshot(
@@ -84,6 +157,9 @@ data class BudgetSnapshot(
     val bufferTargetAmount: Long,
     val bufferProgressFraction: Float,
     val bufferShortfall: Long,
+    val debtDueNext7Days: Long = 0L,
+    val dailyDebtContribution: Long = 0L,
+    val totalOpenReceivables: Long = 0L,
     val rawSafeBudget: Long,
     val safeBudgetToday: Long,
     val isCappedByBalance: Boolean,

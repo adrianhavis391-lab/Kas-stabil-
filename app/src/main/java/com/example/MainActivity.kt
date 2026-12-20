@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,17 +34,18 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -55,9 +57,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,22 +78,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.notification.DueReminderNotifier
 import com.example.data.notification.WeeklyBackupNotifier
+import com.example.domain.model.DebtKind
 import com.example.domain.model.ThemeMode
 import com.example.domain.model.Transaction
 import com.example.ui.AppDestination
 import com.example.ui.MainViewModel
 import com.example.ui.UiEvent
+import com.example.ui.components.DebtFormBottomSheet
 import com.example.ui.components.ImportErrorDialog
 import com.example.ui.components.ImportPreviewDialog
+import com.example.ui.components.KasStabilDrawerSheet
 import com.example.ui.components.TransactionBottomSheet
+import com.example.ui.screens.DebtsScreen
 import com.example.ui.screens.FixedCostsScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SummaryScreen
 import com.example.ui.theme.KasStabilTheme
+import com.example.ui.util.rememberReduceMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +116,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WeeklyBackupNotifier.ensureChannel(this)
+        DueReminderNotifier.ensureChannel(this)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -140,7 +156,9 @@ private data class NavTabItem(
     val testTag: String
 )
 
-private val navTabs = listOf(
+// Daily one-tap tabs kept strictly in the bottom bar / navigation rail.
+// Secondary modules (Hutang & Piutang, Pos Tetap, Cadangan, Setelan) live in the sidebar drawer.
+private val dailyNavTabs = listOf(
     NavTabItem(
         destination = AppDestination.HOME,
         labelRes = R.string.nav_home,
@@ -161,22 +179,10 @@ private val navTabs = listOf(
         selectedIcon = Icons.Filled.BarChart,
         unselectedIcon = Icons.Outlined.BarChart,
         testTag = "nav_summary"
-    ),
-    NavTabItem(
-        destination = AppDestination.FIXED_COSTS,
-        labelRes = R.string.nav_fixed,
-        selectedIcon = Icons.Filled.Savings,
-        unselectedIcon = Icons.Outlined.Savings,
-        testTag = "nav_fixed"
-    ),
-    NavTabItem(
-        destination = AppDestination.SETTINGS,
-        labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Filled.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
-        testTag = "nav_settings"
     )
 )
+
+private enum class PermissionTarget { BACKUP_REMINDER, DUE_REMINDER }
 
 @Composable
 private fun KasStabilApp(
@@ -190,10 +196,35 @@ private fun KasStabilApp(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val reduceMotion = rememberReduceMotion()
 
     var currentDestination by remember { mutableStateOf(AppDestination.HOME) }
+    var backupShortcutActive by remember { mutableStateOf(false) }
+    var scrollToBackupTick by remember { mutableIntStateOf(0) }
+
     var showTransactionSheet by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<Transaction?>(null) }
+    var showQuickAddDebtSheet by remember { mutableStateOf(false) }
+    var activeDebtKind by remember { mutableStateOf(DebtKind.DEBT) }
+    var isDebtDetailOpen by remember { mutableStateOf(false) }
+
+    var hasNotificationPermission by remember {
+        mutableStateOf(WeeklyBackupNotifier.hasNotificationPermission(context))
+    }
+    var pendingPermissionTarget by remember { mutableStateOf<PermissionTarget?>(null) }
+    var showPermissionRationale by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = WeeklyBackupNotifier.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val undoLabel = stringResource(R.string.action_undo)
     val exportSuccessMsg = stringResource(R.string.backup_export_success)
@@ -201,9 +232,33 @@ private fun KasStabilApp(
     val exportErrorTemplate = stringResource(R.string.backup_export_error)
     val permissionDeniedMsg = stringResource(R.string.backup_permission_denied)
 
-    // Back handler for secondary tabs
-    BackHandler(enabled = currentDestination != AppDestination.HOME) {
+    val openDrawer: () -> Unit = {
+        scope.launch {
+            if (reduceMotion) {
+                drawerState.snapTo(DrawerValue.Open)
+            } else {
+                drawerState.open()
+            }
+        }
+    }
+
+    val closeDrawer: () -> Unit = {
+        scope.launch {
+            if (reduceMotion) {
+                drawerState.snapTo(DrawerValue.Closed)
+            } else {
+                drawerState.close()
+            }
+        }
+    }
+
+    // Back button closes sidebar first before leaving secondary screens
+    BackHandler(enabled = drawerState.isOpen) {
+        closeDrawer()
+    }
+    BackHandler(enabled = !drawerState.isOpen && currentDestination != AppDestination.HOME) {
         currentDestination = AppDestination.HOME
+        backupShortcutActive = false
     }
 
     // Listen for ViewModel UI events (snackbar + undo)
@@ -242,12 +297,24 @@ private fun KasStabilApp(
         }
     }
 
-    // Schedule weekly reminder automatically after preferences finish loading
+    // Schedule weekly backup reminder automatically after preferences finish loading
     LaunchedEffect(uiState.isLoading, uiState.settings.backupReminderEnabled) {
         if (!uiState.isLoading && uiState.settings.backupReminderEnabled &&
             WeeklyBackupNotifier.hasNotificationPermission(context)
         ) {
             WeeklyBackupNotifier.schedule(context)
+        }
+    }
+
+    // Keep due-date local reminders (H-3, H-1, H-0) synced with active debts & receivables
+    LaunchedEffect(uiState.isLoading, uiState.debts, uiState.todayIso, uiState.settings.dueReminderEnabled, hasNotificationPermission) {
+        if (!uiState.isLoading) {
+            DueReminderNotifier.rescheduleAll(
+                context = context,
+                debts = uiState.debts,
+                todayIso = uiState.todayIso,
+                enabled = uiState.settings.dueReminderEnabled && hasNotificationPermission
+            )
         }
     }
 
@@ -300,11 +367,36 @@ private fun KasStabilApp(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
+        hasNotificationPermission = granted
+        val target = pendingPermissionTarget
+        pendingPermissionTarget = null
         if (granted) {
-            viewModel.setBackupReminderEnabled(true)
+            when (target) {
+                PermissionTarget.BACKUP_REMINDER -> viewModel.setBackupReminderEnabled(true)
+                PermissionTarget.DUE_REMINDER -> viewModel.setDueReminderEnabled(true)
+                null -> Unit
+            }
         } else {
-            viewModel.setBackupReminderEnabled(false)
+            when (target) {
+                PermissionTarget.BACKUP_REMINDER -> viewModel.setBackupReminderEnabled(false)
+                PermissionTarget.DUE_REMINDER -> viewModel.setDueReminderEnabled(false)
+                null -> Unit
+            }
             viewModel.notifyMessage(permissionDeniedMsg)
+        }
+    }
+
+    val requestReminderToggle: (PermissionTarget, Boolean) -> Unit = { target, enable ->
+        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !WeeklyBackupNotifier.hasNotificationPermission(context)
+        ) {
+            pendingPermissionTarget = target
+            showPermissionRationale = true
+        } else {
+            when (target) {
+                PermissionTarget.BACKUP_REMINDER -> viewModel.setBackupReminderEnabled(enable)
+                PermissionTarget.DUE_REMINDER -> viewModel.setDueReminderEnabled(enable)
+            }
         }
     }
 
@@ -349,201 +441,266 @@ private fun KasStabilApp(
         showTransactionSheet = true
     }
 
-    val showRecordFab = currentDestination == AppDestination.HOME ||
+    val showFab = currentDestination == AppDestination.HOME ||
         currentDestination == AppDestination.HISTORY ||
-        currentDestination == AppDestination.SUMMARY
+        currentDestination == AppDestination.SUMMARY ||
+        (currentDestination == AppDestination.DEBTS && !isDebtDetailOpen)
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useNavRail = maxWidth >= 600.dp
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            floatingActionButton = {
-                if (showRecordFab) {
-                    ExtendedFloatingActionButton(
-                        onClick = openAddSheet,
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.action_record)
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(R.string.action_record),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        },
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("fab_record_transaction")
-                    )
-                }
-            },
-            bottomBar = {
-                if (!useNavRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
-                    ) {
-                        navTabs.forEach { tab ->
-                            val selected = currentDestination == tab.destination
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentDestination = tab.destination },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(tab.labelRes),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.labelSmall
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            KasStabilDrawerSheet(
+                currentDestination = currentDestination,
+                backupShortcutActive = backupShortcutActive,
+                safeBudgetToday = uiState.snapshot.safeBudgetToday,
+                dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                onSelectItem = { item ->
+                    currentDestination = item.destination
+                    backupShortcutActive = item.openBackupSection
+                    if (item.openBackupSection) {
+                        scrollToBackupTick++
                     }
+                    closeDrawer()
                 }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useNavRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.windowInsetsPadding(WindowInsets(0))
-                    ) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        navTabs.forEach { tab ->
-                            val selected = currentDestination == tab.destination
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { currentDestination = tab.destination },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(tab.labelRes),
-                                        maxLines = 1
-                                    )
-                                },
-                                modifier = Modifier.testTag("rail_${tab.testTag}")
-                            )
-                        }
-                    }
-                }
+            )
+        }
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 600.dp
 
-                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    if (uiState.isLoading) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.foundation.layout.Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.height(12.dp))
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                floatingActionButton = {
+                    if (showFab) {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                if (currentDestination == AppDestination.DEBTS) {
+                                    showQuickAddDebtSheet = true
+                                } else {
+                                    openAddSheet()
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = stringResource(R.string.action_record)
+                                )
+                            },
+                            text = {
                                 Text(
-                                    text = stringResource(R.string.loading_text),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = stringResource(R.string.action_record),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.testTag(
+                                if (currentDestination == AppDestination.DEBTS) {
+                                    "fab_record_debt"
+                                } else {
+                                    "fab_record_transaction"
+                                }
+                            )
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!useNavRail) {
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
+                        ) {
+                            dailyNavTabs.forEach { tab ->
+                                val selected = currentDestination == tab.destination
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        currentDestination = tab.destination
+                                        backupShortcutActive = false
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(tab.labelRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
                                 )
                             }
                         }
-                    } else {
-                        AnimatedContent(
-                            targetState = currentDestination,
-                            transitionSpec = {
-                                fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
-                            },
-                            label = "screen_transition"
-                        ) { dest ->
-                            when (dest) {
-                                AppDestination.HOME -> HomeScreen(
-                                    uiState = uiState,
-                                    isDarkTheme = isDarkTheme,
-                                    onToggleTheme = { viewModel.toggleQuickTheme(isDarkTheme) },
-                                    onOpenAddTransaction = openAddSheet,
-                                    onEditTransaction = openEditSheet,
-                                    onGoToHistory = { currentDestination = AppDestination.HISTORY },
-                                    onGoToFixedCosts = { currentDestination = AppDestination.FIXED_COSTS },
-                                    onGoToSettings = { currentDestination = AppDestination.SETTINGS }
-                                )
-                                AppDestination.HISTORY -> HistoryScreen(
-                                    uiState = uiState,
-                                    onPeriodSelected = viewModel::setHistoryPeriod,
-                                    onPrevPeriod = { viewModel.shiftHistoryPeriod(-1) },
-                                    onNextPeriod = { viewModel.shiftHistoryPeriod(1) },
-                                    onSearchQueryChange = viewModel::setHistorySearchQuery,
-                                    onViewModeChange = viewModel::setHistoryViewMode,
-                                    onEditTransaction = openEditSheet,
-                                    onDeleteTransaction = viewModel::deleteTransaction
-                                )
-                                AppDestination.SUMMARY -> SummaryScreen(
-                                    uiState = uiState,
-                                    onPeriodSelected = viewModel::setSummaryPeriod,
-                                    onPrevPeriod = { viewModel.shiftSummaryPeriod(-1) },
-                                    onNextPeriod = { viewModel.shiftSummaryPeriod(1) }
-                                )
-                                AppDestination.FIXED_COSTS -> FixedCostsScreen(
-                                    uiState = uiState,
-                                    onSaveFixedCost = viewModel::saveFixedCost,
-                                    onDeleteFixedCost = viewModel::deleteFixedCost,
-                                    onUpdateBufferTargetDays = viewModel::setBufferTargetDays,
-                                    onUpdateBufferPercent = viewModel::setBufferPercent
-                                )
-                                AppDestination.SETTINGS -> SettingsScreen(
-                                    uiState = uiState,
-                                    suggestedBackupFileName = viewModel.suggestedBackupFileName(),
-                                    onSetInitialBalance = viewModel::setInitialBalance,
-                                    onSetBufferPercent = viewModel::setBufferPercent,
-                                    onSetBufferTargetDays = viewModel::setBufferTargetDays,
-                                    onSetTheme = viewModel::setTheme,
-                                    onSetHistoryView = viewModel::setHistoryViewMode,
-                                    onAddCategory = viewModel::addCategory,
-                                    onDeleteCategory = viewModel::deleteCategory,
-                                    onExportJsonClick = {
-                                        exportLauncher.launch(viewModel.suggestedBackupFileName())
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useNavRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.windowInsetsPadding(WindowInsets(0))
+                        ) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            dailyNavTabs.forEach { tab ->
+                                val selected = currentDestination == tab.destination
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        currentDestination = tab.destination
+                                        backupShortcutActive = false
                                     },
-                                    onShareJsonClick = shareBackup,
-                                    onImportJsonClick = {
-                                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = stringResource(tab.labelRes)
+                                        )
                                     },
-                                    onToggleBackupReminder = { enable ->
-                                        if (enable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                            !WeeklyBackupNotifier.hasNotificationPermission(context)
-                                        ) {
-                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                        } else {
-                                            viewModel.setBackupReminderEnabled(enable)
-                                        }
+                                    label = {
+                                        Text(
+                                            text = stringResource(tab.labelRes),
+                                            maxLines = 1
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("rail_${tab.testTag}")
+                                )
+                            }
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                        if (uiState.isLoading) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = stringResource(R.string.loading_text),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        } else {
+                            AnimatedContent(
+                                targetState = currentDestination,
+                                transitionSpec = {
+                                    if (reduceMotion) {
+                                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                    } else {
+                                        fadeIn(tween(180)) togetherWith fadeOut(tween(140))
                                     }
-                                )
+                                },
+                                label = "screen_transition"
+                            ) { dest ->
+                                when (dest) {
+                                    AppDestination.HOME -> HomeScreen(
+                                        uiState = uiState,
+                                        isDarkTheme = isDarkTheme,
+                                        onToggleTheme = { viewModel.toggleQuickTheme(isDarkTheme) },
+                                        onOpenMenu = openDrawer,
+                                        onOpenAddTransaction = openAddSheet,
+                                        onEditTransaction = openEditSheet,
+                                        onGoToHistory = { currentDestination = AppDestination.HISTORY },
+                                        onGoToDebts = { currentDestination = AppDestination.DEBTS },
+                                        onGoToFixedCosts = { currentDestination = AppDestination.FIXED_COSTS },
+                                        onGoToSettings = {
+                                            backupShortcutActive = false
+                                            currentDestination = AppDestination.SETTINGS
+                                        }
+                                    )
+                                    AppDestination.HISTORY -> HistoryScreen(
+                                        uiState = uiState,
+                                        onOpenMenu = openDrawer,
+                                        onPeriodSelected = viewModel::setHistoryPeriod,
+                                        onPrevPeriod = { viewModel.shiftHistoryPeriod(-1) },
+                                        onNextPeriod = { viewModel.shiftHistoryPeriod(1) },
+                                        onSearchQueryChange = viewModel::setHistorySearchQuery,
+                                        onViewModeChange = viewModel::setHistoryViewMode,
+                                        onEditTransaction = openEditSheet,
+                                        onDeleteTransaction = viewModel::deleteTransaction
+                                    )
+                                    AppDestination.SUMMARY -> SummaryScreen(
+                                        uiState = uiState,
+                                        onOpenMenu = openDrawer,
+                                        onPeriodSelected = viewModel::setSummaryPeriod,
+                                        onPrevPeriod = { viewModel.shiftSummaryPeriod(-1) },
+                                        onNextPeriod = { viewModel.shiftSummaryPeriod(1) }
+                                    )
+                                    AppDestination.DEBTS -> DebtsScreen(
+                                        uiState = uiState,
+                                        selectedKind = activeDebtKind,
+                                        onSelectedKindChange = { activeDebtKind = it },
+                                        isDrawerOpen = drawerState.isOpen,
+                                        onDetailVisibilityChange = { isDebtDetailOpen = it },
+                                        onOpenMenu = openDrawer,
+                                        onViewModeChange = viewModel::setHistoryViewMode,
+                                        onSaveDebt = viewModel::saveDebt,
+                                        onDeleteDebt = viewModel::deleteDebt,
+                                        onSetDebtStatus = viewModel::setDebtStatus,
+                                        onAddPayment = viewModel::addDebtPayment,
+                                        onUpdatePayment = viewModel::updateDebtPayment,
+                                        onDeletePayment = viewModel::deleteDebtPayment
+                                    )
+                                    AppDestination.FIXED_COSTS -> FixedCostsScreen(
+                                        uiState = uiState,
+                                        onOpenMenu = openDrawer,
+                                        onSaveFixedCost = viewModel::saveFixedCost,
+                                        onDeleteFixedCost = viewModel::deleteFixedCost,
+                                        onUpdateBufferTargetDays = viewModel::setBufferTargetDays,
+                                        onUpdateBufferPercent = viewModel::setBufferPercent
+                                    )
+                                    AppDestination.SETTINGS -> SettingsScreen(
+                                        uiState = uiState,
+                                        suggestedBackupFileName = viewModel.suggestedBackupFileName(),
+                                        hasNotificationPermission = hasNotificationPermission,
+                                        scrollToBackupTick = scrollToBackupTick,
+                                        onOpenMenu = openDrawer,
+                                        onSetInitialBalance = viewModel::setInitialBalance,
+                                        onSetBufferPercent = viewModel::setBufferPercent,
+                                        onSetBufferTargetDays = viewModel::setBufferTargetDays,
+                                        onSetTheme = viewModel::setTheme,
+                                        onSetHistoryView = viewModel::setHistoryViewMode,
+                                        onAddCategory = viewModel::addCategory,
+                                        onDeleteCategory = viewModel::deleteCategory,
+                                        onExportJsonClick = {
+                                            exportLauncher.launch(viewModel.suggestedBackupFileName())
+                                        },
+                                        onShareJsonClick = shareBackup,
+                                        onImportJsonClick = {
+                                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                        },
+                                        onToggleBackupReminder = { enable ->
+                                            requestReminderToggle(PermissionTarget.BACKUP_REMINDER, enable)
+                                        },
+                                        onToggleDueReminder = { enable ->
+                                            requestReminderToggle(PermissionTarget.DUE_REMINDER, enable)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -570,10 +727,65 @@ private fun KasStabilApp(
                     amount = amount,
                     categoryId = categoryId,
                     note = note,
-                    dateIso = dateIso
+                    dateIso = dateIso,
+                    debtId = editingTransaction?.debtId
                 )
                 showTransactionSheet = false
                 editingTransaction = null
+            }
+        )
+    }
+
+    if (showQuickAddDebtSheet) {
+        DebtFormBottomSheet(
+            editingDebt = null,
+            initialKind = activeDebtKind,
+            todayIso = uiState.todayIso,
+            onDismiss = { showQuickAddDebtSheet = false },
+            onSave = { existing, kind, person, total, createdAt, dueDate, note, recordAsTx ->
+                viewModel.saveDebt(existing, kind, person, total, createdAt, dueDate, note, recordAsTx)
+                showQuickAddDebtSheet = false
+            }
+        )
+    }
+
+    if (showPermissionRationale) {
+        AlertDialog(
+            onDismissRequest = {
+                showPermissionRationale = false
+                pendingPermissionTarget = null
+            },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(stringResource(R.string.due_permission_rationale_title)) },
+            text = { Text(stringResource(R.string.due_permission_rationale_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPermissionRationale = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    modifier = Modifier.testTag("notification_rationale_allow")
+                ) {
+                    Text(stringResource(R.string.due_permission_rationale_allow))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showPermissionRationale = false
+                        pendingPermissionTarget = null
+                    }
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }

@@ -11,13 +11,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -48,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,14 +76,18 @@ import com.example.domain.model.TransactionType
 import com.example.domain.util.CurrencyFormatter
 import com.example.ui.KasStabilUiState
 import com.example.ui.components.LedgerCard
+import com.example.ui.components.SidebarMenuButton
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
+import com.example.ui.util.rememberReduceMotion
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     uiState: KasStabilUiState,
     suggestedBackupFileName: String,
+    hasNotificationPermission: Boolean,
+    onOpenMenu: () -> Unit,
     onSetInitialBalance: (Long) -> Unit,
     onSetBufferPercent: (Int) -> Unit,
     onSetBufferTargetDays: (Int) -> Unit,
@@ -90,8 +99,21 @@ fun SettingsScreen(
     onShareJsonClick: () -> Unit,
     onImportJsonClick: () -> Unit,
     onToggleBackupReminder: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    onToggleDueReminder: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollToBackupTick: Int = 0
 ) {
+    val listState = rememberLazyListState()
+    val reduceMotion = rememberReduceMotion()
+    LaunchedEffect(scrollToBackupTick, reduceMotion) {
+        if (scrollToBackupTick > 0) {
+            if (reduceMotion) {
+                listState.scrollToItem(index = 3)
+            } else {
+                listState.animateScrollToItem(index = 3)
+            }
+        }
+    }
     var showBalanceDialog by remember { mutableStateOf(false) }
     var showBufferDialog by remember { mutableStateOf(false) }
     var showCategoriesDialog by remember { mutableStateOf(false) }
@@ -110,18 +132,28 @@ fun SettingsScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 680.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SidebarMenuButton(
+                        dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                        onClick = onOpenMenu
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
             }
 
             // Section: Buku Kas & Saldo
@@ -356,9 +388,42 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Switch(
-                                checked = settings.backupReminderEnabled,
+                                checked = settings.backupReminderEnabled && hasNotificationPermission,
                                 onCheckedChange = onToggleBackupReminder,
                                 modifier = Modifier.testTag("backup_reminder_switch")
+                            )
+                        }
+                        HorizontalDivider(color = ledger.hairline, thickness = 1.dp, modifier = Modifier.padding(horizontal = 14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.due_reminder_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.due_reminder_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = settings.dueReminderEnabled && hasNotificationPermission,
+                                onCheckedChange = onToggleDueReminder,
+                                modifier = Modifier.testTag("due_reminder_switch")
                             )
                         }
                     }
@@ -671,7 +736,13 @@ private fun CategoriesManagerDialog(
 
                 HorizontalDivider(color = KasStabilThemeTokens.ledger.hairline, thickness = 1.dp)
 
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     filtered.forEach { cat ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),

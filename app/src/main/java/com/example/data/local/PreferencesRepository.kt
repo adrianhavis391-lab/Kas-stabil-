@@ -29,6 +29,7 @@ class PreferencesRepository(private val context: Context) {
         val BUFFER_TARGET_DAYS = intPreferencesKey("buffer_target_days")
         val INITIAL_BALANCE = longPreferencesKey("initial_balance")
         val BACKUP_REMINDER_ENABLED = booleanPreferencesKey("backup_reminder_enabled")
+        val DUE_REMINDER_ENABLED = booleanPreferencesKey("due_reminder_enabled")
     }
 
     val settingsFlow: Flow<AppSettings> = context.kasStabilDataStore.data.map { prefs ->
@@ -39,7 +40,8 @@ class PreferencesRepository(private val context: Context) {
             bufferPercent = (prefs[Keys.BUFFER_PERCENT] ?: 10).coerceIn(0, 100),
             bufferTargetDays = (prefs[Keys.BUFFER_TARGET_DAYS] ?: 14).coerceAtLeast(1),
             initialBalance = prefs[Keys.INITIAL_BALANCE] ?: 0L,
-            backupReminderEnabled = prefs[Keys.BACKUP_REMINDER_ENABLED] ?: true
+            backupReminderEnabled = prefs[Keys.BACKUP_REMINDER_ENABLED] ?: true,
+            dueReminderEnabled = prefs[Keys.DUE_REMINDER_ENABLED] ?: true
         )
     }
 
@@ -71,6 +73,10 @@ class PreferencesRepository(private val context: Context) {
         context.kasStabilDataStore.edit { it[Keys.BACKUP_REMINDER_ENABLED] = enabled }
     }
 
+    suspend fun setDueReminderEnabled(enabled: Boolean) {
+        context.kasStabilDataStore.edit { it[Keys.DUE_REMINDER_ENABLED] = enabled }
+    }
+
     suspend fun applySettings(settings: AppSettings) {
         context.kasStabilDataStore.edit { prefs ->
             prefs[Keys.LANGUAGE] = settings.language
@@ -80,6 +86,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.BUFFER_TARGET_DAYS] = settings.bufferTargetDays.coerceAtLeast(1)
             prefs[Keys.INITIAL_BALANCE] = settings.initialBalance.coerceAtLeast(0L)
             prefs[Keys.BACKUP_REMINDER_ENABLED] = settings.backupReminderEnabled
+            prefs[Keys.DUE_REMINDER_ENABLED] = settings.dueReminderEnabled
         }
     }
 }

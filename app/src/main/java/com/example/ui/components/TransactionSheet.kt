@@ -196,7 +196,7 @@ fun TransactionBottomSheet(
                         icon = Icons.Rounded.ArrowUpward,
                         onClick = {
                             selectedType = TransactionType.EXPENSE
-                            if (filteredCategories.none { it.id == selectedCategoryId }) {
+                            if (categories.none { it.type == TransactionType.EXPENSE && it.id == selectedCategoryId }) {
                                 selectedCategoryId = null
                             }
                         },
@@ -212,7 +212,7 @@ fun TransactionBottomSheet(
                         icon = Icons.Rounded.ArrowDownward,
                         onClick = {
                             selectedType = TransactionType.INCOME
-                            if (filteredCategories.none { it.id == selectedCategoryId }) {
+                            if (categories.none { it.type == TransactionType.INCOME && it.id == selectedCategoryId }) {
                                 selectedCategoryId = null
                             }
                         },
@@ -386,7 +386,10 @@ fun TransactionBottomSheet(
                 )
                 Surface(
                     onClick = {
-                        val ymd = DateUtils.parseIso(selectedDate) ?: DateUtils.parseIso(todayIso)!!
+                        val ymd = DateUtils.parseIso(selectedDate)
+                            ?: DateUtils.parseIso(todayIso)
+                            ?: DateUtils.parseIso(DateUtils.todayIso())
+                            ?: DateUtils.Ymd(2026, 1, 1)
                         DatePickerDialog(
                             context,
                             { _, year, month, dayOfMonth ->
@@ -458,9 +461,6 @@ fun TransactionBottomSheet(
                     if (rawDigits.isNotEmpty()) {
                         rawDigits = rawDigits.dropLast(1)
                     }
-                },
-                onClear = {
-                    rawDigits = ""
                 }
             )
 
@@ -556,7 +556,6 @@ fun NumericKeypad(
     onDigit: (String) -> Unit,
     onTripleZero: () -> Unit,
     onBackspace: () -> Unit,
-    onClear: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rows = listOf(

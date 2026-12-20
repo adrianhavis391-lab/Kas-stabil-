@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.data.local.KasStabilDatabase
 import com.example.data.local.PreferencesRepository
+import com.example.data.notification.DueReminderNotifier
 import com.example.data.notification.WeeklyBackupNotifier
 import com.example.data.repository.KasStabilRepository
 import com.example.domain.BackupParseResult
@@ -14,9 +15,13 @@ import com.example.domain.BackupPayload
 import com.example.domain.BackupPreview
 import com.example.domain.BackupSerializer
 import com.example.domain.BudgetCalculator
+import com.example.domain.DebtCalculator
 import com.example.domain.model.AppSettings
 import com.example.domain.model.BudgetSnapshot
 import com.example.domain.model.Category
+import com.example.domain.model.DebtKind
+import com.example.domain.model.DebtRecord
+import com.example.domain.model.DebtStatus
 import com.example.domain.model.FixedCost
 import com.example.domain.model.HistoryViewMode
 import com.example.domain.model.PeriodFilter
@@ -39,6 +44,7 @@ enum class AppDestination {
     HOME,
     HISTORY,
     SUMMARY,
+    DEBTS,
     FIXED_COSTS,
     SETTINGS
 }
@@ -55,11 +61,14 @@ data class KasStabilUiState(
     val categories: List<Category> = emptyList(),
     val fixedCosts: List<FixedCost> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
+    val debts: List<DebtRecord> = emptyList(),
+    val dueDebtBadgeCount: Int = 0,
     val snapshot: BudgetSnapshot = BudgetCalculator.computeSnapshot(
         transactions = emptyList(),
         fixedCosts = emptyList(),
         settings = AppSettings(),
-        todayIso = DateUtils.todayIso()
+        todayIso = DateUtils.todayIso(),
+        debts = emptyList()
     ),
     val historyPeriod: PeriodFilter = PeriodFilter.MONTHLY,
     val historyAnchorDate: String = DateUtils.todayIso(),
@@ -102,36 +111,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _events = MutableSharedFlow<UiEvent>()
     val events = _events.asSharedFlow()
 
-    val uiState: StateFlow<KasStabilUiState> = combine(
+    private val dataFlow = combine(
         repository.settingsFlow,
         repository.categoriesFlow,
         repository.fixedCostsFlow,
         repository.transactionsFlow,
-        combine(
-            _todayIso,
-            _historyPeriod,
-            _historyAnchorDate,
-            _historySearchQuery,
-            combine(_summaryPeriod, _summaryAnchorDate, _lastDeleted) { sp, sa, ld ->
-                Triple(sp, sa, ld)
-            }
-        ) { today, hp, ha, hq, extra ->
-            FilterBundle(today, hp, ha, hq, extra.first, extra.second, extra.third)
+        repository.debtsFlow
+    ) { settings, categories, fixedCosts, transactions, debts ->
+        DataBundle(settings, categories, fixedCosts, transactions, debts)
+    }
+
+    private val filterFlow = combine(
+        _todayIso,
+        _historyPeriod,
+        _historyAnchorDate,
+        _historySearchQuery,
+        combine(_summaryPeriod, _summaryAnchorDate, _lastDeleted) { sp, sa, ld ->
+            Triple(sp, sa, ld)
         }
-    ) { settings, categories, fixedCosts, transactions, filters ->
+    ) { today, hp, ha, hq, extra ->
+        FilterBundle(today, hp, ha, hq, extra.first, extra.second, extra.third)
+    }
+
+    val uiState: StateFlow<KasStabilUiState> = combine(dataFlow, filterFlow) { data, filters ->
         val snapshot = BudgetCalculator.computeSnapshot(
-            transactions = transactions,
-            fixedCosts = fixedCosts,
-            settings = settings,
-            todayIso = filters.todayIso
+            transactions = data.transactions,
+            fixedCosts = data.fixedCosts,
+            settings = data.settings,
+            todayIso = filters.todayIso,
+            debts = data.debts
         )
+        val badgeCount = DebtCalculator.dueOrOverdueCount(data.debts, filters.todayIso)
         KasStabilUiState(
             isLoading = false,
             todayIso = filters.todayIso,
-            settings = settings,
-            categories = categories,
-            fixedCosts = fixedCosts,
-            transactions = transactions,
+            settings = data.settings,
+            categories = data.categories,
+            fixedCosts = data.fixedCosts,
+            transactions = data.transactions,
+            debts = data.debts,
+            dueDebtBadgeCount = badgeCount,
             snapshot = snapshot,
             historyPeriod = filters.historyPeriod,
             historyAnchorDate = filters.historyAnchorDate,
@@ -144,6 +163,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = KasStabilUiState()
+    )
+
+    private data class DataBundle(
+        val settings: AppSettings,
+        val categories: List<Category>,
+        val fixedCosts: List<FixedCost>,
+        val transactions: List<Transaction>,
+        val debts: List<DebtRecord>
     )
 
     private data class FilterBundle(
@@ -171,7 +198,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         amount: Long,
         categoryId: String?,
         note: String,
-        dateIso: String
+        dateIso: String,
+        debtId: String? = null
     ) {
         if (amount <= 0L) return
         val isEdit = existingId != null
@@ -182,7 +210,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             amount = amount,
             categoryId = categoryId,
             note = note.trim(),
-            createdAt = existingCreatedAt ?: DateUtils.nowUtcIso()
+            createdAt = existingCreatedAt ?: DateUtils.nowUtcIso(),
+            debtId = debtId
         )
         viewModelScope.launch {
             repository.saveTransaction(tx)
@@ -198,9 +227,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _lastDeleted.value = tx
             repository.deleteTransaction(tx.id)
-            _events.emit(
-                UiEvent.ShowMessageRes(R.string.msg_transaction_deleted, showUndoDelete = true)
-            )
+            val msgRes = if (tx.debtId != null) {
+                R.string.msg_linked_tx_deleted
+            } else {
+                R.string.msg_transaction_deleted
+            }
+            _events.emit(UiEvent.ShowMessageRes(msgRes, showUndoDelete = tx.debtId == null))
         }
     }
 
@@ -213,6 +245,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // Debts & Receivables
+    fun saveDebt(
+        existing: DebtRecord?,
+        kind: DebtKind,
+        person: String,
+        totalAmount: Long,
+        createdAtIso: String,
+        dueDateIso: String?,
+        note: String,
+        recordAsTransaction: Boolean
+    ) {
+        val cleanPerson = person.trim()
+        if (cleanPerson.isEmpty() || totalAmount <= 0L) return
+        val isNew = existing == null
+        val updatedStatus = if (existing != null) {
+            val paid = existing.paidAmount
+            when {
+                paid >= totalAmount -> DebtStatus.PAID
+                existing.status == DebtStatus.PAID -> DebtStatus.OPEN
+                kind == DebtKind.DEBT && existing.status == DebtStatus.BAD -> DebtStatus.OPEN
+                else -> existing.status
+            }
+        } else {
+            DebtStatus.OPEN
+        }
+        val record = DebtRecord(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            kind = kind,
+            person = cleanPerson,
+            totalAmount = totalAmount,
+            createdAt = createdAtIso,
+            dueDate = dueDateIso?.takeIf { it.isNotBlank() },
+            note = note.trim(),
+            status = updatedStatus,
+            payments = existing?.payments.orEmpty()
+        )
+        viewModelScope.launch {
+            repository.saveDebtRecord(
+                debt = record,
+                createLinkedTransaction = isNew && recordAsTransaction,
+                isNew = isNew,
+                createdAtUtcIso = DateUtils.nowUtcIso()
+            )
+            _events.emit(UiEvent.ShowMessageRes(R.string.msg_debt_saved))
+        }
+    }
+
+    fun deleteDebt(debtId: String, deleteLinkedTransactions: Boolean) {
+        viewModelScope.launch {
+            repository.deleteDebt(debtId, deleteLinkedTransactions)
+            _events.emit(UiEvent.ShowMessageRes(R.string.msg_debt_deleted))
+        }
+    }
+
+    fun setDebtStatus(debtId: String, newStatus: DebtStatus) {
+        viewModelScope.launch {
+            repository.updateDebtStatus(debtId, newStatus)
+            _events.emit(UiEvent.ShowMessageRes(R.string.msg_debt_status_updated))
+        }
+    }
+
+    fun addDebtPayment(debtId: String, amount: Long, dateIso: String, note: String) {
+        if (amount <= 0L) return
+        viewModelScope.launch {
+            val result = repository.addDebtPayment(
+                debtId = debtId,
+                amount = amount,
+                dateIso = dateIso,
+                note = note,
+                createdAtUtcIso = DateUtils.nowUtcIso()
+            )
+            result.onSuccess { updated ->
+                val msg = if (updated.status == DebtStatus.PAID) {
+                    R.string.msg_debt_paid_off
+                } else {
+                    R.string.msg_payment_saved
+                }
+                _events.emit(UiEvent.ShowMessageRes(msg))
+            }
+        }
+    }
+
+    fun updateDebtPayment(debtId: String, paymentId: String, amount: Long, dateIso: String, note: String) {
+        if (amount <= 0L) return
+        viewModelScope.launch {
+            val result = repository.updateDebtPayment(
+                debtId = debtId,
+                paymentId = paymentId,
+                amount = amount,
+                dateIso = dateIso,
+                note = note,
+                fallbackCreatedAtUtcIso = DateUtils.nowUtcIso()
+            )
+            result.onSuccess { updated ->
+                val msg = if (updated.status == DebtStatus.PAID) {
+                    R.string.msg_debt_paid_off
+                } else {
+                    R.string.msg_payment_updated
+                }
+                _events.emit(UiEvent.ShowMessageRes(msg))
+            }
+        }
+    }
+
+    fun deleteDebtPayment(debtId: String, paymentId: String) {
+        viewModelScope.launch {
+            repository.deleteDebtPayment(debtId, paymentId)
+            _events.emit(UiEvent.ShowMessageRes(R.string.msg_payment_deleted))
+        }
+    }
+
     // Filters
     fun setHistoryPeriod(period: PeriodFilter) {
         _historyPeriod.value = period
@@ -220,10 +363,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun shiftHistoryPeriod(direction: Int) {
         _historyAnchorDate.value = shiftDate(_historyAnchorDate.value, _historyPeriod.value, direction)
-    }
-
-    fun resetHistoryToToday() {
-        _historyAnchorDate.value = _todayIso.value
     }
 
     fun setHistorySearchQuery(query: String) {
@@ -317,7 +456,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.setBackupReminderEnabled(enabled)
             val app = getApplication<Application>()
-            if (enabled) {
+            if (enabled && WeeklyBackupNotifier.hasNotificationPermission(app)) {
                 WeeklyBackupNotifier.schedule(app)
             } else {
                 WeeklyBackupNotifier.cancel(app)
@@ -325,7 +464,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Backup / Restore JSON v1
+    fun setDueReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDueReminderEnabled(enabled)
+            val app = getApplication<Application>()
+            if (enabled) {
+                DueReminderNotifier.rescheduleAll(
+                    context = app,
+                    debts = uiState.value.debts,
+                    todayIso = _todayIso.value,
+                    enabled = true
+                )
+            } else {
+                DueReminderNotifier.cancelAll(app)
+            }
+        }
+    }
+
+    // Backup / Restore JSON v2 (with automatic v1 migration)
     suspend fun buildBackupJson(): String = repository.buildExportJson()
 
     fun suggestedBackupFileName(): String = BackupSerializer.exportFileName(_todayIso.value)
@@ -360,11 +516,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val pending = _pendingImport.value ?: return
         _pendingImport.value = null
         viewModelScope.launch {
-            val (added, skipped) = repository.mergeBackup(pending.payload)
+            val counts = repository.mergeBackup(pending.payload)
             _events.emit(
                 UiEvent.ShowMessageRes(
                     R.string.backup_import_merge_success,
-                    formatArgs = listOf(added, skipped)
+                    formatArgs = listOf(
+                        counts.addedTransactions,
+                        counts.addedDebts,
+                        counts.skippedTransactions
+                    )
                 )
             )
         }
@@ -376,15 +536,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.replaceAllWithBackup(pending.payload)
             val app = getApplication<Application>()
-            if (pending.payload.settings.backupReminderEnabled) {
+            val hasPermission = WeeklyBackupNotifier.hasNotificationPermission(app)
+            if (pending.payload.settings.backupReminderEnabled && hasPermission) {
                 WeeklyBackupNotifier.schedule(app)
             } else {
                 WeeklyBackupNotifier.cancel(app)
             }
+            DueReminderNotifier.rescheduleAll(
+                context = app,
+                debts = pending.payload.debts,
+                todayIso = _todayIso.value,
+                enabled = pending.payload.settings.dueReminderEnabled && hasPermission
+            )
             _events.emit(
                 UiEvent.ShowMessageRes(
                     R.string.backup_import_replace_success,
-                    formatArgs = listOf(pending.payload.transactions.size)
+                    formatArgs = listOf(
+                        pending.payload.transactions.size,
+                        pending.payload.debts.size
+                    )
                 )
             )
         }

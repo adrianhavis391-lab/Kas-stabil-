@@ -6,6 +6,7 @@ import com.example.domain.model.Category
 import com.example.domain.model.CategoryBreakdownItem
 import com.example.domain.model.DailyGroup
 import com.example.domain.model.DayTrendPoint
+import com.example.domain.model.DebtRecord
 import com.example.domain.model.FixedCost
 import com.example.domain.model.PeriodFilter
 import com.example.domain.model.SummaryStats
@@ -52,22 +53,29 @@ object BudgetCalculator {
     }
 
     /**
-     * jatahAman = max(0, estimasiIncome - iuranHarian - setoranBuffer),
+     * jatahAman = max(0, estimasiIncome - iuranHarian - setoranBuffer - iuranHutang),
      * lalu dibatasi tidak melebihi saldo saat ini (dan tidak negatif).
      */
     fun calculateRawSafeBudget(
         estimatedDailyIncome: Long,
         dailyFixedCost: Long,
-        bufferContribution: Long
-    ): Long = max(0L, estimatedDailyIncome - dailyFixedCost - bufferContribution)
+        bufferContribution: Long,
+        dailyDebtContribution: Long = 0L
+    ): Long = max(0L, estimatedDailyIncome - dailyFixedCost - bufferContribution - max(0L, dailyDebtContribution))
 
     fun calculateSafeBudgetToday(
         estimatedDailyIncome: Long,
         dailyFixedCost: Long,
         bufferContribution: Long,
-        currentBalance: Long
+        currentBalance: Long,
+        dailyDebtContribution: Long = 0L
     ): Long {
-        val raw = calculateRawSafeBudget(estimatedDailyIncome, dailyFixedCost, bufferContribution)
+        val raw = calculateRawSafeBudget(
+            estimatedDailyIncome = estimatedDailyIncome,
+            dailyFixedCost = dailyFixedCost,
+            bufferContribution = bufferContribution,
+            dailyDebtContribution = dailyDebtContribution
+        )
         return raw.coerceAtMost(max(0L, currentBalance))
     }
 
@@ -112,7 +120,8 @@ object BudgetCalculator {
         transactions: List<Transaction>,
         fixedCosts: List<FixedCost>,
         settings: AppSettings,
-        todayIso: String
+        todayIso: String,
+        debts: List<DebtRecord> = emptyList()
     ): BudgetSnapshot {
         val daysInMonth = DateUtils.daysInMonthForIso(todayIso)
         val totalMonthlyFixed = fixedCosts.sumOf { max(0L, it.monthlyAmount) }
@@ -150,13 +159,26 @@ object BudgetCalculator {
             (expense30.toDouble() / INCOME_WINDOW_DAYS.toDouble()).roundToLong()
         }
         val bufferContribution = calculateBufferContribution(estimatedIncome, settings.bufferPercent)
+
+        // Debt obligation: only open debts due today..today+7, divided by 7.
+        // Receivables are strictly informational and never added to income or safe budget.
+        val debtDue7Days = DebtCalculator.totalDebtDueNext7Days(debts, todayIso)
+        val dailyDebt = DebtCalculator.calculateDailyDebtContribution(debtDue7Days)
+        val totalOpenReceivables = DebtCalculator.totalOpenReceivables(debts)
+
         val currentBalance = calculateBalance(transactions, settings.initialBalance)
-        val rawSafeBudget = calculateRawSafeBudget(estimatedIncome, dailyFixed, bufferContribution)
+        val rawSafeBudget = calculateRawSafeBudget(
+            estimatedDailyIncome = estimatedIncome,
+            dailyFixedCost = dailyFixed,
+            bufferContribution = bufferContribution,
+            dailyDebtContribution = dailyDebt
+        )
         val safeBudgetToday = calculateSafeBudgetToday(
             estimatedDailyIncome = estimatedIncome,
             dailyFixedCost = dailyFixed,
             bufferContribution = bufferContribution,
-            currentBalance = currentBalance
+            currentBalance = currentBalance,
+            dailyDebtContribution = dailyDebt
         )
         val isCappedByBalance = rawSafeBudget > safeBudgetToday
         val runwayDays = calculateRunwayDays(currentBalance, avgExpense30, dailyFixed)
@@ -191,6 +213,9 @@ object BudgetCalculator {
             bufferTargetAmount = bufferTargetAmount,
             bufferProgressFraction = bufferProgress,
             bufferShortfall = bufferShortfall,
+            debtDueNext7Days = debtDue7Days,
+            dailyDebtContribution = dailyDebt,
+            totalOpenReceivables = totalOpenReceivables,
             rawSafeBudget = rawSafeBudget,
             safeBudgetToday = safeBudgetToday,
             isCappedByBalance = isCappedByBalance,
@@ -245,7 +270,6 @@ object BudgetCalculator {
         val totalExpense = periodTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
         val periodEndBalance = calculateBalanceUpToDate(allTransactions, initialBalance, periodEnd)
 
-        // Averages always relative to todayIso (rolling 7 days and 30 days)
         val start7 = DateUtils.addDays(todayIso, -(SHORT_WINDOW_DAYS - 1).toLong())
         val start30 = DateUtils.addDays(todayIso, -(INCOME_WINDOW_DAYS - 1).toLong())
         val income7 = allTransactions
@@ -257,7 +281,6 @@ object BudgetCalculator {
         val avgIncome7 = (income7.toDouble() / SHORT_WINDOW_DAYS.toDouble()).roundToLong()
         val avgIncome30 = calculateEstimatedDailyIncome(income30)
 
-        // Trend range: Daily -> last 7 days ending at anchorDateIso; Weekly -> 7 days of week; Monthly -> all days of month
         val (trendStart, trendEnd) = when (period) {
             PeriodFilter.DAILY -> DateUtils.addDays(anchorDateIso, -6) to anchorDateIso
             PeriodFilter.WEEKLY -> periodStart to periodEnd
@@ -286,7 +309,6 @@ object BudgetCalculator {
             )
         }
 
-        // Only consider days up to todayIso when reporting quiet/zero days if month is ongoing
         val elapsedTrendPoints = trendPoints.filter { it.date <= todayIso }.ifEmpty { trendPoints }
         val positiveIncomePoints = elapsedTrendPoints.filter { it.income > 0L }
         val peakIncomeDay = positiveIncomePoints.maxByOrNull { it.income }

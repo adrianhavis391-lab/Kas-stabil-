@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,14 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
@@ -61,19 +59,23 @@ import com.example.domain.util.DateUtils
 import com.example.ui.KasStabilUiState
 import com.example.ui.components.LedgerCard
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.SidebarMenuButton
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
 import com.example.ui.theme.MoneyHeroStyle
 import com.example.ui.theme.MoneyMediumStyle
+import com.example.ui.util.rememberReduceMotion
 
 @Composable
 fun HomeScreen(
     uiState: KasStabilUiState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenMenu: () -> Unit,
     onOpenAddTransaction: () -> Unit,
     onEditTransaction: (Transaction) -> Unit,
     onGoToHistory: () -> Unit,
+    onGoToDebts: () -> Unit,
     onGoToFixedCosts: () -> Unit,
     onGoToSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -88,9 +90,10 @@ fun HomeScreen(
             .sortedWith(compareByDescending<Transaction> { it.date }.thenByDescending { it.createdAt })
             .take(5)
     }
+    val reduceMotion = rememberReduceMotion()
     val animatedBufferProgress by animateFloatAsState(
         targetValue = snapshot.bufferProgressFraction,
-        animationSpec = spring(stiffness = 260f, dampingRatio = 0.85f),
+        animationSpec = if (reduceMotion) tween(0) else spring(stiffness = 260f, dampingRatio = 0.85f),
         label = "home_buffer_progress"
     )
     val showStarterGuide = uiState.transactions.isEmpty() &&
@@ -122,6 +125,10 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    SidebarMenuButton(
+                        dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                        onClick = onOpenMenu
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.app_name),
@@ -338,6 +345,60 @@ fun HomeScreen(
                 }
             }
 
+            // Debt & Receivable compact summary linked to Debts screen
+            if (snapshot.debtDueNext7Days > 0L || snapshot.totalOpenReceivables > 0L || uiState.dueDebtBadgeCount > 0) {
+                item {
+                    LedgerCard(
+                        borderColor = if (snapshot.debtDueNext7Days > 0L || uiState.dueDebtBadgeCount > 0) {
+                            ledger.expense.copy(alpha = 0.25f)
+                        } else {
+                            ledger.hairline
+                        }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onGoToDebts)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .testTag("home_debt_summary_card"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.home_debt_due_7d_label,
+                                        CurrencyFormatter.formatRupiah(snapshot.debtDueNext7Days)
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (snapshot.debtDueNext7Days > 0L) ledger.expense else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = stringResource(R.string.nav_debts),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (snapshot.totalOpenReceivables > 0L) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.home_receivable_info_label,
+                                        CurrencyFormatter.formatRupiah(snapshot.totalOpenReceivables)
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Starter Guide (shown only when app is brand new & empty)
             if (showStarterGuide) {
                 item {
@@ -410,6 +471,13 @@ fun HomeScreen(
                             value = "−" + CurrencyFormatter.formatRupiah(snapshot.bufferContribution),
                             valueColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (snapshot.dailyDebtContribution > 0L) {
+                            FormulaRow(
+                                label = stringResource(R.string.home_daily_debt_label),
+                                value = "−" + CurrencyFormatter.formatRupiah(snapshot.dailyDebtContribution),
+                                valueColor = ledger.expense
+                            )
+                        }
                         HorizontalDivider(color = ledger.hairline, thickness = 1.dp)
                         FormulaRow(
                             label = stringResource(R.string.home_safe_budget_label),

@@ -50,6 +50,7 @@ object WeeklyBackupNotifier {
     }
 
     fun schedule(context: Context) {
+        if (!hasNotificationPermission(context)) return
         ensureChannel(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = reminderPendingIntent(context)
@@ -82,7 +83,7 @@ object WeeklyBackupNotifier {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.backup_notification_title))
             .setContentText(context.getString(R.string.backup_notification_body))
             .setStyle(

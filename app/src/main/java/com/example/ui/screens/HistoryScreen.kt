@@ -66,6 +66,7 @@ import com.example.ui.KasStabilUiState
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.LedgerCard
 import com.example.ui.components.PeriodSelectorBar
+import com.example.ui.components.SidebarMenuButton
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
 import com.example.ui.theme.MoneyMediumStyle
@@ -74,6 +75,7 @@ import com.example.ui.theme.MoneySmallStyle
 @Composable
 fun HistoryScreen(
     uiState: KasStabilUiState,
+    onOpenMenu: () -> Unit,
     onPeriodSelected: (PeriodFilter) -> Unit,
     onPrevPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
@@ -143,14 +145,20 @@ fun HistoryScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                SidebarMenuButton(
+                    dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                    onClick = onOpenMenu
+                )
                 Text(
                     text = stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
 
                 HistoryViewToggle(
@@ -445,6 +453,13 @@ private fun DailyLedgerListBlock(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        if (tx.debtId != null) {
+                            Text(
+                                text = stringResource(R.string.history_linked_debt_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -536,10 +551,15 @@ private fun DailyLedgerCardBlock(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = catName,
+                                text = if (tx.debtId != null) {
+                                    "$catName · ${stringResource(R.string.history_linked_debt_badge)}"
+                                } else {
+                                    catName
+                                },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                color = if (tx.debtId != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))

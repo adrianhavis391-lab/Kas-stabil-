@@ -9,7 +9,7 @@
 - **Platform**: Native Android (Kotlin `2.4.21`)
 - **UI**: Jetpack Compose + Material Design 3 (Tema Terang / Gelap / Ikuti Sistem)
 - **Database & Preferensi**: Room (`2.7.0`, KSP) + DataStore Preferences (`1.1.7`)
-- **Serialisasi Backup**: Moshi (`1.15.2`) — JSON skema v1
+- **Serialisasi Backup**: Moshi (`1.15.2`) — JSON skema v2 (kompatibel v1)
 - **Build System**: Gradle `9.3.1`, AGP `9.1.1`, JDK `21` (`minSdk 24`, `compileSdk 37`, `targetSdk 37`)
 
 ## Unduh APK (Rilis Otomatis)

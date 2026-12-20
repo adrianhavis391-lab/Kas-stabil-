@@ -6,12 +6,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +46,7 @@ fun ImportPreviewDialog(
     onReplaceAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ledger = KasStabilThemeTokens.ledger
     val dateRangeText = if (preview.earliestDate != null && preview.latestDate != null) {
         DateUtils.formatDateRange(preview.earliestDate, preview.latestDate)
     } else {
@@ -58,7 +64,12 @@ fun ImportPreviewDialog(
         },
         title = { Text(stringResource(R.string.backup_import_preview_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -71,6 +82,16 @@ fun ImportPreviewDialog(
                         Text(
                             text = stringResource(R.string.backup_import_preview_tx, preview.transactionCount),
                             style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.backup_import_preview_debts,
+                                preview.debtCount,
+                                preview.receivableCount,
+                                preview.paymentCount
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -103,7 +124,70 @@ fun ImportPreviewDialog(
                     }
                 }
 
-                HorizontalDivider(color = KasStabilThemeTokens.ledger.hairline, thickness = 1.dp)
+                if (preview.migratedFromV1) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_import_preview_migrated),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                if (preview.warnings.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = ledger.warningContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = ledger.warning,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.backup_import_preview_warnings_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ledger.warning
+                                )
+                            }
+                            preview.warnings.take(5).forEach { warn ->
+                                Text(
+                                    text = "• $warn",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ledger.warning
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = ledger.hairline, thickness = 1.dp)
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
@@ -128,7 +212,7 @@ fun ImportPreviewDialog(
                         onClick = onReplaceAll,
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = KasStabilThemeTokens.ledger.expense
+                            contentColor = ledger.expense
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

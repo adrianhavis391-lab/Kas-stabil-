@@ -18,7 +18,7 @@ Tahapan yang dijalankan secara otomatis:
    ```text
    v<versionName>-build.<github.run_number>
    ```
-   Contoh: `v1.0-build.15` (setiap push menghasilkan tag unik dan tidak menimpa rilis sebelumnya).
+   Contoh: `v1.1-build.15` (setiap push menghasilkan tag unik dan tidak menimpa rilis sebelumnya).
 3. Menjalankan unit test JVM (`:app:testDebugUnitTest`).
 4. Mengecek ketersediaan GitHub Secrets untuk signing rilis:
    - **Jika Secrets lengkap** (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) → build **`:app:assembleRelease`** dengan signing rilis asli → file `kas-stabil-v<version>-build.<n>-release-signed.apk`.
@@ -93,7 +93,7 @@ Simpan file `my-upload-key.jks` dan password-nya di tempat yang aman (password m
 ## 5. Cara Mengunduh dan Memasang APK
 
 1. Buka halaman Releases: <https://github.com/adrianhavis391-lab/Kas-stabil/releases>.
-2. Pilih rilis terbaru (label `v1.0-build.<n>`).
+2. Pilih rilis terbaru (label `v1.1-build.<n>`).
 3. Pada bagian **Assets**, unduh file **`.apk`**:
    - `kas-stabil-v...-release-signed.apk` → APK rilis yang sudah ditandatangani dengan keystore Secrets.
    - `kas-stabil-v...-debug.apk` → APK debug fallback (ditandai *Pre-release* di GitHub Releases agar mudah dibedakan).

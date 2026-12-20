@@ -64,6 +64,7 @@ import com.example.domain.util.DateUtils
 import com.example.ui.KasStabilUiState
 import com.example.ui.components.LedgerCard
 import com.example.ui.components.PeriodSelectorBar
+import com.example.ui.components.SidebarMenuButton
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
 import com.example.ui.theme.MoneyMediumStyle
@@ -74,6 +75,7 @@ private enum class ChartMode { BAR, LINE }
 @Composable
 fun SummaryScreen(
     uiState: KasStabilUiState,
+    onOpenMenu: () -> Unit,
     onPeriodSelected: (PeriodFilter) -> Unit,
     onPrevPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
@@ -135,11 +137,20 @@ fun SummaryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.summary_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SidebarMenuButton(
+                        dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                        onClick = onOpenMenu
+                    )
+                    Text(
+                        text = stringResource(R.string.summary_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
             }
 
             item {

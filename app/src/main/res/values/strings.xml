@@ -1,12 +1,20 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Kas Stabil</string>
 
-    <!-- Navigasi -->
+    <!-- Navigasi & Sidebar -->
     <string name="nav_home">Beranda</string>
     <string name="nav_history">Riwayat</string>
     <string name="nav_summary">Ringkasan</string>
-    <string name="nav_fixed">Pos Tetap</string>
+    <string name="nav_debts">Hutang &amp; Piutang</string>
+    <string name="nav_fixed">Pos Tetap &amp; Buffer</string>
+    <string name="nav_backup">Cadangan (Ekspor/Impor)</string>
     <string name="nav_settings">Setelan</string>
+    <string name="sidebar_open_menu">Buka menu navigasi</string>
+    <string name="sidebar_group_finance">Keuangan</string>
+    <string name="sidebar_group_base">Dasar</string>
+    <string name="sidebar_safe_budget_summary">Jatah aman hari ini: %1$s</string>
+    <string name="sidebar_due_badge_desc" tools:ignore="PluralsCandidate">%1$d catatan jatuh tempo atau lewat tempo</string>
+
     <string name="action_record">Catat</string>
     <string name="action_save">Simpan</string>
     <string name="action_cancel">Batal</string>
@@ -14,13 +22,14 @@
     <string name="action_edit">Ubah</string>
     <string name="action_add">Tambah</string>
     <string name="action_close">Tutup</string>
+    <string name="action_back">Kembali</string>
     <string name="action_undo">Urungkan</string>
     <string name="action_clear">Hapus teks</string>
     <string name="action_ok">Mengerti</string>
 
     <!-- Beranda -->
     <string name="home_safe_budget_label">Jatah aman hari ini</string>
-    <string name="home_safe_budget_subtitle">Sisa aman dibelanjakan setelah pos tetap &amp; buffer</string>
+    <string name="home_safe_budget_subtitle">Sisa aman dibelanjakan setelah pos tetap, buffer &amp; hutang 7 hari</string>
     <string name="home_limited_data_badge">Data masih sedikit — perkiraan awal</string>
     <string name="home_limited_data_detail">Catat minimal 7 hari agar perkiraan lebih stabil (%1$d/7 hari).</string>
     <string name="home_capped_by_balance_note">Dibatasi agar tidak melebihi saldo saat ini</string>
@@ -35,6 +44,9 @@
     <string name="home_est_income_label">Rata-rata income (30 hr)</string>
     <string name="home_daily_fixed_label">Iuran pos tetap</string>
     <string name="home_daily_buffer_label">Setoran buffer (%1$d%%)</string>
+    <string name="home_daily_debt_label">Iuran hutang 7 hari (÷7)</string>
+    <string name="home_debt_due_7d_label">Hutang jatuh tempo 7 hari ke depan: %1$s</string>
+    <string name="home_receivable_info_label">Total piutang aktif: %1$s (tidak dihitung sebagai kas)</string>
     <string name="home_buffer_card_title">Dana buffer darurat</string>
     <string name="home_buffer_progress_label" tools:ignore="PluralsCandidate">Target %1$d hari bertahan</string>
     <string name="home_buffer_manage">Atur</string>
@@ -63,6 +75,7 @@
     <string name="msg_transaction_updated">Transaksi diperbarui</string>
     <string name="msg_transaction_deleted">Transaksi dihapus</string>
     <string name="msg_transaction_restored">Transaksi dikembalikan</string>
+    <string name="msg_linked_tx_deleted">Transaksi dihapus; tautan pembayaran ikut dilepas</string>
     <string name="keypad_backspace">Hapus digit</string>
     <string name="keypad_triple_zero">000</string>
 
@@ -86,6 +99,87 @@
     <string name="history_prev_period">Periode sebelumnya</string>
     <string name="history_next_period">Periode berikutnya</string>
     <string name="history_uncategorized">Umum</string>
+    <string name="history_linked_debt_badge">Terkait Hutang/Piutang</string>
+
+    <!-- Hutang & Piutang -->
+    <string name="debt_title">Hutang &amp; Piutang</string>
+    <string name="debt_tab_debt">Hutang</string>
+    <string name="debt_tab_receivable">Piutang</string>
+    <string name="debt_total_remaining_debt">Total sisa hutang</string>
+    <string name="debt_total_remaining_receivable">Total sisa piutang</string>
+    <string name="debt_receivable_disclaimer">Piutang tidak dihitung sebagai pemasukan pasti pada Jatah aman.</string>
+    <string name="debt_filter_all">Semua</string>
+    <string name="debt_filter_open">Belum lunas</string>
+    <string name="debt_filter_paid">Lunas</string>
+    <string name="debt_status_open">Belum lunas</string>
+    <string name="debt_status_overdue">Jatuh tempo</string>
+    <string name="debt_status_paid">Lunas</string>
+    <string name="debt_status_bad">Macet</string>
+    <string name="debt_empty_debt_title">Belum ada catatan hutang</string>
+    <string name="debt_empty_debt_subtitle">Tekan tombol Catat untuk mencatat uang yang Anda pinjam agar kewajiban bayar tetap terkendali.</string>
+    <string name="debt_empty_receivable_title">Belum ada catatan piutang</string>
+    <string name="debt_empty_receivable_subtitle">Tekan tombol Catat untuk mencatat uang Anda yang dipinjam orang lain.</string>
+    <string name="debt_empty_filter_title">Tidak ada catatan pada filter ini</string>
+    <string name="debt_empty_filter_subtitle">Coba ubah filter ke Semua atau Lunas untuk melihat catatan lainnya.</string>
+    <string name="debt_due_date_label">Jatuh tempo: %1$s</string>
+    <string name="debt_no_due_date">Tanpa jatuh tempo</string>
+    <string name="debt_created_label">Dicatat: %1$s</string>
+    <string name="debt_summary_total">Total</string>
+    <string name="debt_summary_paid">Sudah dibayar</string>
+    <string name="debt_summary_remaining">Sisa</string>
+    <string name="debt_summary_open_count" tools:ignore="PluralsCandidate">%1$d aktif</string>
+    <string name="debt_summary_overdue_count" tools:ignore="PluralsCandidate">%1$d jatuh tempo</string>
+    <string name="debt_add_button">Catat</string>
+    <string name="debt_form_add_title">Catat Hutang / Piutang</string>
+    <string name="debt_form_edit_title">Ubah Catatan</string>
+    <string name="debt_field_person">Nama orang</string>
+    <string name="debt_field_person_hint">Misal: Budi, Warung Pojok</string>
+    <string name="debt_field_total">Total jumlah</string>
+    <string name="debt_field_due_pick">Pilih tanggal</string>
+    <string name="debt_field_due_clear">Hapus tanggal</string>
+    <string name="debt_field_record_tx">Catat juga sebagai transaksi</string>
+    <string name="debt_field_record_tx_debt_desc">Membuat pemasukan sebesar total dengan kategori Hutang</string>
+    <string name="debt_field_record_tx_receivable_desc">Membuat pengeluaran sebesar total dengan kategori Piutang</string>
+    <string name="debt_error_person">Nama orang tidak boleh kosong</string>
+    <string name="debt_error_total">Masukkan jumlah lebih dari Rp0</string>
+    <string name="debt_error_total_below_paid">Total tidak boleh lebih kecil dari jumlah yang sudah dibayar (%1$s)</string>
+    <string name="debt_detail_title">Detail Catatan</string>
+    <string name="debt_detail_payments_title">Riwayat pembayaran</string>
+    <string name="debt_detail_no_payments">Belum ada pembayaran tercatat.</string>
+    <string name="debt_record_payment">Catat pembayaran</string>
+    <string name="debt_payment_dialog_add_title">Catat Pembayaran</string>
+    <string name="debt_payment_dialog_edit_title">Ubah Pembayaran</string>
+    <string name="debt_payment_max_hint">Maksimal %1$s</string>
+    <string name="debt_payment_tx_debt_note">Otomatis dicatat sebagai Pengeluaran (Bayar Hutang)</string>
+    <string name="debt_payment_tx_receivable_note">Otomatis dicatat sebagai Pemasukan (Terima Piutang)</string>
+    <string name="debt_payment_error_exceeds">Jumlah melebihi sisa (%1$s)</string>
+    <string name="debt_mark_bad">Tandai macet</string>
+    <string name="debt_reopen_status">Aktifkan kembali</string>
+    <string name="debt_delete_dialog_title">Hapus catatan ini?</string>
+    <string name="debt_delete_dialog_desc">Catatan %1$s dan seluruh riwayat pembayarannya akan dihapus.</string>
+    <string name="debt_delete_with_tx_label">Ikut hapus transaksi terkait di buku kas</string>
+    <string name="debt_paid_banner">Catatan ini sudah lunas</string>
+    <string name="debt_linked_tx_missing_hint">Tanpa tautan transaksi</string>
+    <string name="msg_debt_saved">Catatan tersimpan</string>
+    <string name="msg_debt_deleted">Catatan dihapus</string>
+    <string name="msg_debt_paid_off">Catatan otomatis ditandai Lunas</string>
+    <string name="msg_payment_saved">Pembayaran tercatat &amp; transaksi diperbarui</string>
+    <string name="msg_payment_updated">Pembayaran &amp; transaksi diperbarui</string>
+    <string name="msg_payment_deleted">Pembayaran &amp; transaksi terkait dihapus</string>
+    <string name="msg_debt_status_updated">Status catatan diperbarui</string>
+
+    <!-- Pengingat Jatuh Tempo -->
+    <string name="due_reminder_title">Pengingat jatuh tempo hutang &amp; piutang</string>
+    <string name="due_reminder_desc">Notifikasi lokal H-3, H-1, dan hari jatuh tempo</string>
+    <string name="due_permission_rationale_title">Izinkan Notifikasi Pengingat?</string>
+    <string name="due_permission_rationale_body">Kas Stabil memakai notifikasi lokal agar Anda diingatkan H-3, H-1, dan tepat pada hari jatuh tempo hutang/piutang. Tidak ada data yang dikirim ke internet.</string>
+    <string name="due_permission_rationale_allow">Lanjutkan</string>
+    <string name="due_notification_channel_name">Pengingat Jatuh Tempo</string>
+    <string name="due_notification_channel_desc">Pengingat lokal H-3, H-1, dan hari jatuh tempo untuk hutang &amp; piutang aktif</string>
+    <string name="due_notification_title_today">Jatuh tempo hari ini: %1$s %2$s</string>
+    <string name="due_notification_title_h1">Besok jatuh tempo: %1$s %2$s</string>
+    <string name="due_notification_title_h3" tools:ignore="PluralsCandidate">%3$d hari lagi: %1$s %2$s</string>
+    <string name="due_notification_body">Sisa belum lunas: %1$s. Ketuk untuk membuka Kas Stabil.</string>
 
     <!-- Ringkasan -->
     <string name="summary_title">Ringkasan</string>
@@ -146,18 +240,18 @@
     <string name="theme_dark">Gelap</string>
     <string name="settings_language_title">Bahasa</string>
     <string name="settings_language_id">Bahasa Indonesia</string>
-    <string name="settings_language_future">Siap ditambah EN / JA / AR</string>
+    <string name="settings_language_future">Siap ditambah EN / JA / AR (RTL)</string>
     <string name="settings_history_view_title">Tampilan riwayat default</string>
     <string name="settings_categories_title">Kelola kategori</string>
     <string name="settings_categories_desc" tools:ignore="PluralsCandidate">%1$d pemasukan · %2$d pengeluaran</string>
     <string name="category_field_name">Nama kategori</string>
     <string name="category_delete_hint">Hapus kategori %1$s</string>
     <string name="settings_section_backup">Cadangan &amp; Pemulihan Data</string>
-    <string name="backup_export_title">Ekspor JSON</string>
+    <string name="backup_export_title">Ekspor JSON (versi 2)</string>
     <string name="backup_export_desc">Simpan cadangan ke file %1$s</string>
     <string name="backup_share_title">Bagikan cadangan (Drive / lain)</string>
     <string name="backup_share_desc">Kirim file JSON ke Google Drive atau penyimpanan lain</string>
-    <string name="backup_import_title">Impor JSON</string>
+    <string name="backup_import_title">Impor JSON (versi 1 atau 2)</string>
     <string name="backup_import_desc">Pulihkan data dari file cadangan sebelumnya</string>
     <string name="backup_reminder_title">Pengingat cadangan mingguan</string>
     <string name="backup_reminder_desc">Notifikasi lokal setiap 7 hari</string>
@@ -166,6 +260,9 @@
     <string name="backup_import_error_title">File cadangan ditolak</string>
     <string name="backup_import_preview_title">Pratinjau Impor Data</string>
     <string name="backup_import_preview_tx">Jumlah transaksi: %1$d</string>
+    <string name="backup_import_preview_debts" tools:ignore="PluralsCandidate">Hutang: %1$d · Piutang: %2$d · Pembayaran: %3$d</string>
+    <string name="backup_import_preview_migrated">File versi 1 akan otomatis dinaikkan ke versi 2 tanpa kehilangan data.</string>
+    <string name="backup_import_preview_warnings_title">Peringatan tautan data</string>
     <string name="backup_import_preview_range">Rentang tanggal: %1$s</string>
     <string name="backup_import_preview_range_empty">Tidak ada transaksi</string>
     <string name="backup_import_preview_cats">Kategori: %1$d · Pos tetap: %2$d</string>
@@ -175,18 +272,18 @@
     <string name="backup_import_replace">Timpa semua</string>
     <string name="backup_import_merge_desc">Tambahkan data baru saja, lewati ID yang sudah ada</string>
     <string name="backup_import_replace_desc">Hapus seluruh data sekarang lalu ganti dengan file ini</string>
-    <string name="backup_import_merge_success" tools:ignore="PluralsCandidate">Data digabung: %1$d transaksi baru ditambahkan (%2$d dilewati)</string>
-    <string name="backup_import_replace_success" tools:ignore="PluralsCandidate">Data dipulihkan: %1$d transaksi dimuat</string>
+    <string name="backup_import_merge_success" tools:ignore="PluralsCandidate">Data digabung: %1$d transaksi baru, %2$d hutang/piutang baru (%3$d dilewati)</string>
+    <string name="backup_import_replace_success" tools:ignore="PluralsCandidate">Data dipulihkan: %1$d transaksi &amp; %2$d hutang/piutang</string>
     <string name="backup_notification_channel_name">Pengingat Cadangan</string>
     <string name="backup_notification_channel_desc">Pengingat mingguan untuk mencadangkan data Kas Stabil ke file JSON</string>
     <string name="backup_notification_title">Waktunya cadangkan Kas Stabil</string>
     <string name="backup_notification_body">Ekspor file JSON agar riwayat buku kas Anda aman jika ganti atau pasang ulang ponsel.</string>
-    <string name="backup_permission_denied">Izin notifikasi ditolak. Aktifkan di setelan perangkat untuk pengingat mingguan.</string>
+    <string name="backup_permission_denied">Izin notifikasi ditolak. Aktifkan di setelan perangkat untuk pengingat.</string>
     <string name="settings_initial_balance_dialog_title">Atur Saldo Awal</string>
     <string name="settings_initial_balance_dialog_hint">Masukkan jumlah uang pegangan saat ini sebelum catatan dimulai.</string>
     <string name="settings_buffer_dialog_title">Atur Buffer</string>
     <string name="settings_about_title">Tentang Kas Stabil</string>
-    <string name="settings_about_desc">Versi 1.0 · Penyimpanan lokal · Tanpa iklan</string>
+    <string name="settings_about_desc">Versi 1.1 · Penyimpanan lokal · Tanpa iklan</string>
     <string name="settings_data_note">Seluruh data disimpan hanya di perangkat Anda. Gunakan Ekspor JSON secara berkala sebagai cadangan.</string>
     <string name="loading_text">Memuat buku kas…</string>
     <string name="icon_desc_income">Pemasukan</string>

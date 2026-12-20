@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +61,7 @@ import com.example.ui.KasStabilUiState
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.LedgerCard
 import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.SidebarMenuButton
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyBodyStyle
 import com.example.ui.theme.MoneyHeroStyle
@@ -72,6 +71,7 @@ import kotlin.math.roundToInt
 @Composable
 fun FixedCostsScreen(
     uiState: KasStabilUiState,
+    onOpenMenu: () -> Unit,
     onSaveFixedCost: (existingId: String?, name: String, monthlyAmount: Long) -> Unit,
     onDeleteFixedCost: (String) -> Unit,
     onUpdateBufferTargetDays: (Int) -> Unit,
@@ -102,11 +102,20 @@ fun FixedCostsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.fixed_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SidebarMenuButton(
+                        dueDebtBadgeCount = uiState.dueDebtBadgeCount,
+                        onClick = onOpenMenu
+                    )
+                    Text(
+                        text = stringResource(R.string.fixed_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
             }
 
             // Daily Share Summary Card
