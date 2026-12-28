@@ -76,8 +76,7 @@
     <string name="msg_transaction_deleted">Transaksi dihapus</string>
     <string name="msg_transaction_restored">Transaksi dikembalikan</string>
     <string name="msg_linked_tx_deleted">Transaksi dihapus; tautan pembayaran ikut dilepas</string>
-    <string name="keypad_backspace">Hapus digit</string>
-    <string name="keypad_triple_zero">000</string>
+    <string name="action_clear_amount">Hapus nominal</string>
 
     <!-- Riwayat -->
     <string name="history_title">Riwayat</string>

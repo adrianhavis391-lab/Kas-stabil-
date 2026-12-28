@@ -4,7 +4,6 @@ import android.app.DatePickerDialog
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,15 +12,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -42,17 +43,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +75,7 @@ import com.example.domain.util.DateUtils
 import com.example.ui.theme.IbmPlexMonoFamily
 import com.example.ui.theme.KasStabilThemeTokens
 import com.example.ui.theme.MoneyMediumStyle
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,12 +97,18 @@ fun TransactionBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val amountFocusRequester = remember { FocusRequester() }
+    val noteFocusRequester = remember { FocusRequester() }
+    val thousandsTransformation = remember { ThousandsSeparatorTransformation() }
 
     var selectedType by remember(editingTransaction) {
         mutableStateOf(editingTransaction?.type ?: TransactionType.EXPENSE)
     }
     var rawDigits by remember(editingTransaction) {
-        mutableStateOf(editingTransaction?.amount?.toString() ?: "")
+        mutableStateOf(
+            editingTransaction?.amount?.takeIf { it > 0L }?.toString() ?: ""
+        )
     }
     var selectedCategoryId by remember(editingTransaction) {
         mutableStateOf(editingTransaction?.categoryId)
@@ -136,8 +152,18 @@ fun TransactionBottomSheet(
         }
     }
 
+    // Automatically focus the numeric amount field and open the device number keyboard
+    LaunchedEffect(Unit) {
+        delay(120)
+        amountFocusRequester.requestFocus()
+        keyboardController?.show()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = null
@@ -146,6 +172,7 @@ fun TransactionBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
@@ -163,7 +190,10 @@ fun TransactionBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        keyboardController?.hide()
+                        onDismiss()
+                    },
                     modifier = Modifier.testTag("sheet_close_button")
                 ) {
                     Icon(
@@ -223,55 +253,103 @@ fun TransactionBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Formatted Amount Display
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = accentContainer,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (showAmountError) ledger.expense else accentColor.copy(alpha = 0.25f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
+            // Native numeric keyboard input with automatic thousands separator (e.g. 25.000)
+            OutlinedTextField(
+                value = rawDigits,
+                onValueChange = { incoming ->
+                    val cleaned = incoming.filter { it.isDigit() }.trimStart('0').take(12)
+                    rawDigits = cleaned
+                    if (showAmountError && cleaned.isNotEmpty()) {
+                        showAmountError = false
+                    }
+                },
+                label = {
                     Text(
                         text = stringResource(R.string.field_amount),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor.copy(alpha = 0.85f),
-                        modifier = Modifier.align(Alignment.Start)
+                        color = if (showAmountError) ledger.expense else accentColor
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                },
+                prefix = {
                     Text(
-                        text = CurrencyFormatter.formatRupiah(amountValue),
+                        text = "Rp ",
                         style = MoneyMediumStyle.copy(
-                            fontSize = 30.sp,
-                            lineHeight = 36.sp,
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
                             fontFamily = IbmPlexMonoFamily,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("amount_display_text")
+                        color = accentColor.copy(alpha = 0.85f)
                     )
-                    if (showAmountError) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                },
+                placeholder = {
+                    Text(
+                        text = "0",
+                        style = MoneyMediumStyle.copy(
+                            fontSize = 28.sp,
+                            lineHeight = 34.sp,
+                            fontFamily = IbmPlexMonoFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = accentColor.copy(alpha = 0.35f)
+                    )
+                },
+                trailingIcon = if (rawDigits.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { rawDigits = "" },
+                            modifier = Modifier.testTag("clear_amount_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.action_clear_amount),
+                                tint = accentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                } else null,
+                textStyle = MoneyMediumStyle.copy(
+                    fontSize = 28.sp,
+                    lineHeight = 34.sp,
+                    fontFamily = IbmPlexMonoFamily,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                ),
+                singleLine = true,
+                isError = showAmountError,
+                supportingText = if (showAmountError) {
+                    {
                         Text(
                             text = stringResource(R.string.error_amount_zero),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ledger.expense,
-                            modifier = Modifier.align(Alignment.Start)
+                            color = ledger.expense
                         )
                     }
-                }
-            }
+                } else null,
+                visualTransformation = thousandsTransformation,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { noteFocusRequester.requestFocus() }
+                ),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = accentContainer,
+                    unfocusedContainerColor = accentContainer,
+                    errorContainerColor = accentContainer,
+                    focusedBorderColor = accentColor,
+                    unfocusedBorderColor = accentColor.copy(alpha = 0.3f),
+                    errorBorderColor = ledger.expense,
+                    cursorColor = accentColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(amountFocusRequester)
+                    .testTag("amount_input")
+            )
 
             // Quick Amounts from user history
             if (quickAmounts.isNotEmpty()) {
@@ -313,7 +391,7 @@ fun TransactionBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Quick Category Chips
             Text(
@@ -361,9 +439,9 @@ fun TransactionBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Date & Note row
+            // Date & Note row (Note uses normal device text keyboard)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -373,8 +451,22 @@ fun TransactionBottomSheet(
                     value = note,
                     onValueChange = { note = it.take(120) },
                     label = { Text(stringResource(R.string.field_note)) },
-                    placeholder = { Text(stringResource(R.string.field_note_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.field_note_hint),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { keyboardController?.hide() }
+                    ),
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -382,10 +474,12 @@ fun TransactionBottomSheet(
                     ),
                     modifier = Modifier
                         .weight(1f)
+                        .focusRequester(noteFocusRequester)
                         .testTag("note_input")
                 )
                 Surface(
                     onClick = {
+                        keyboardController?.hide()
                         val ymd = DateUtils.parseIso(selectedDate)
                             ?: DateUtils.parseIso(todayIso)
                             ?: DateUtils.parseIso(DateUtils.todayIso())
@@ -426,7 +520,9 @@ fun TransactionBottomSheet(
                                 DateUtils.formatTinyDay(selectedDate)
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -441,37 +537,17 @@ fun TransactionBottomSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Built-in Numeric Keypad (fast one-handed input, no system IME clutter)
-            NumericKeypad(
-                onDigit = { digit ->
-                    showAmountError = false
-                    if (rawDigits.length < 11) {
-                        rawDigits = if (rawDigits == "0") digit else rawDigits + digit
-                    }
-                },
-                onTripleZero = {
-                    showAmountError = false
-                    if (rawDigits.isNotEmpty() && rawDigits != "0" && rawDigits.length <= 8) {
-                        rawDigits += "000"
-                    }
-                },
-                onBackspace = {
-                    if (rawDigits.isNotEmpty()) {
-                        rawDigits = rawDigits.dropLast(1)
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Save button
             Button(
                 onClick = {
                     if (amountValue <= 0L) {
                         showAmountError = true
+                        amountFocusRequester.requestFocus()
+                        keyboardController?.show()
                     } else {
+                        keyboardController?.hide()
                         val validCatId = selectedCategoryId?.takeIf { id ->
                             filteredCategories.any { it.id == id }
                         }
@@ -517,7 +593,7 @@ private fun TypeTogglePill(
     selected: Boolean,
     activeColor: Color,
     activeContainer: Color,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -546,104 +622,6 @@ private fun TypeTogglePill(
                 color = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-fun NumericKeypad(
-    onDigit: (String) -> Unit,
-    onTripleZero: () -> Unit,
-    onBackspace: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val rows = listOf(
-        listOf("1", "2", "3"),
-        listOf("4", "5", "6"),
-        listOf("7", "8", "9")
-    )
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        rows.forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                row.forEach { digit ->
-                    KeypadButton(
-                        label = digit,
-                        onClick = { onDigit(digit) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("keypad_$digit")
-                    )
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            KeypadButton(
-                label = stringResource(R.string.keypad_triple_zero),
-                onClick = onTripleZero,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("keypad_000")
-            )
-            KeypadButton(
-                label = "0",
-                onClick = { onDigit("0") },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("keypad_0")
-            )
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .clickable(onClick = onBackspace)
-                    .testTag("keypad_backspace")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
-                        contentDescription = stringResource(R.string.keypad_backspace),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeypadButton(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, KasStabilThemeTokens.ledger.hairline),
-        modifier = modifier.height(48.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = IbmPlexMonoFamily,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
